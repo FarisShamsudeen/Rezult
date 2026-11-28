@@ -1,11 +1,14 @@
 import rateLimit from 'express-rate-limit';
 
+const skipInDev = () => process.env.NODE_ENV !== 'production';
+
 // Global Rate Limiter: Applies to all endpoints to prevent general abuse
 export const globalLimiter = rateLimit({
     windowMs: 15 * 60 * 1000, // 15 minutes
-    limit: 1000, // Allow normal SPA traffic across multiple tabs
-    standardHeaders: 'draft-7', // draft-6: `RateLimit-*` headers; draft-7: combined `RateLimit` header
-    legacyHeaders: false, // Disable the `X-RateLimit-*` headers
+    limit: 1000,
+    skip: skipInDev,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
     message: {
         success: false,
         error: 'Too many requests from this IP, please try again after 15 minutes'
@@ -15,7 +18,8 @@ export const globalLimiter = rateLimit({
 // Auth Rate Limiter: Stricter limit for authentication routes to prevent brute-force
 export const authLimiter = rateLimit({
     windowMs: 15 * 60 * 1000, // 15 minutes
-    limit: 10, // Limit each IP to 10 requests per `window` (here, per 15 minutes)
+    limit: 10,
+    skip: skipInDev,
     standardHeaders: 'draft-7',
     legacyHeaders: false,
     message: {
@@ -27,7 +31,8 @@ export const authLimiter = rateLimit({
 // Resend OTP Rate Limiter: Specific limit for OTP requests
 export const otpLimiter = rateLimit({
     windowMs: 5 * 60 * 1000, // 5 minutes
-    limit: 3, // Limit each IP to 3 OTP requests per 5 minutes
+    limit: 3,
+    skip: skipInDev,
     standardHeaders: 'draft-7',
     legacyHeaders: false,
     message: {
