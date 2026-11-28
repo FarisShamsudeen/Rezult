@@ -157,7 +157,8 @@ export function RezulterAssessmentDetails() {
   const { assessment, questions, stats, results } = data;
 
   return (
-    <div className="flex flex-col gap-8 w-full max-w-[1400px] mx-auto h-full overflow-y-auto pr-4 custom-scrollbar pb-12">
+    <div className="w-full h-full overflow-y-auto pr-4 custom-scrollbar pb-12">
+      <div className="flex flex-col gap-8 w-full max-w-[1400px] mx-auto">
       {/* Top Navigation */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <button
@@ -489,6 +490,7 @@ export function RezulterAssessmentDetails() {
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 }

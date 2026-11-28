@@ -247,7 +247,8 @@ export function TakeAssessment() {
   const answeredCount = Object.keys(answers).filter(isAnswered).length;
 
   return (
-    <div className="w-full max-w-6xl mx-auto flex flex-col h-full overflow-y-auto pr-4 pb-12 custom-scrollbar">
+    <div className="w-full h-full overflow-y-auto pr-4 pb-12 custom-scrollbar">
+      <div className="w-full max-w-6xl mx-auto flex flex-col">
       {/* Anti-cheat Alert Banner */}
       {showWarning && (
         <motion.div
@@ -456,6 +457,7 @@ export function TakeAssessment() {
             </button>
           </div>
         </div>
+      </div>
       </div>
     </div>
   );
