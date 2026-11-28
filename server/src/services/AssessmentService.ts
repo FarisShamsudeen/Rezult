@@ -3,6 +3,8 @@ import { UserResponseRepository } from '../repositories/UserResponseRepository';
 import { AssessmentResultRepository } from '../repositories/AssessmentResultRepository';
 import { RezulterRepository } from '../repositories/RezulterRepository';
 import { NotificationService } from './NotificationService';
+import { SubscriptionService } from './SubscriptionService';
+import { RagEvaluationService } from './RagEvaluationService';
 import { CreateAssessmentDTO, UpdateAssessmentDTO, GradeSubmissionDTO, AssessmentStatus } from '../dtos/assessment.dto';
 import { SubmitAssessmentDTO } from '../dtos/submitAssessment.dto';
 import { IAssessment } from '../models/Assessment';
@@ -19,10 +21,20 @@ export class AssessmentService {
     private userResponseRepository: UserResponseRepository = new UserResponseRepository(),
     private assessmentResultRepository: AssessmentResultRepository = new AssessmentResultRepository(),
     private rezulterRepository: RezulterRepository = new RezulterRepository(),
-    private notificationService: NotificationService = new NotificationService()
+    private notificationService: NotificationService = new NotificationService(),
+    private subscriptionService: SubscriptionService = new SubscriptionService(),
+    private ragEvaluationService: RagEvaluationService = new RagEvaluationService()
   ) {}
 
   async createAssessment(rezulterId: string, data: CreateAssessmentDTO): Promise<IAssessment> {
+    const usesPremiumFeatures = (data.questions || []).some((q) => q.questionType === 'descriptive') || Boolean(data.lockdownBrowser);
+    if (usesPremiumFeatures) {
+      const consumed = await this.subscriptionService.consumeCreditIfNeeded(rezulterId);
+      if (!consumed) {
+        throw new Error('PREMIUM_SUBSCRIPTION_REQUIRED');
+      }
+    }
+
     const inviteToken = crypto.randomBytes(4).toString('hex').toUpperCase();
 
     const assessmentData: Partial<IAssessment> = {
@@ -348,6 +360,7 @@ export class AssessmentService {
           userOneWordAnswer: resp?.userOneWordAnswer || '',
           userDescriptiveAnswer: resp?.userDescriptiveAnswer || '',
           earnedMarks: resp?.ragEvaluation?.earnedMarks ?? 0,
+          similarityScore: resp?.ragEvaluation?.similarityScore ?? 0,
           isEvaluated: resp?.ragEvaluation?.isEvaluated ?? (q.questionType !== 'descriptive'),
           feedback: resp?.ragEvaluation?.feedback || ''
         };
@@ -426,6 +439,70 @@ export class AssessmentService {
       percentage,
       status: newStatus
     };
+  }
+
+  async autoEvaluateSubmissionWithRag(assessmentId: string, rezulterId: string, candidateUserId: string) {
+    const assessment = await this.assessmentRepository.findById(assessmentId);
+    if (!assessment) throw new Error('Assessment not found');
+    if (assessment.rezulterId.toString() !== rezulterId) {
+      throw new Error('Unauthorized to grade this submission');
+    }
+
+    const result = await this.assessmentResultRepository.findByAssessmentAndUser(assessmentId, candidateUserId);
+    if (!result || result.status === 'IN_PROGRESS') {
+      throw new Error('Completed submission not found');
+    }
+
+    const questions = await this.questionRepository.findByAssessmentId(assessmentId);
+    const questionMap = new Map(questions.map(q => [q._id.toString(), q]));
+    const responses = await this.userResponseRepository.findByAssessmentAndUser(assessmentId, candidateUserId);
+    const now = new Date();
+
+    for (const resp of responses) {
+      if (resp.questionType !== 'descriptive') continue;
+      const q = questionMap.get(resp.questionId.toString());
+      if (!q) continue;
+
+      const ragOut = await this.ragEvaluationService.evaluateDescriptiveAnswer({
+        questionText: q.questionText,
+        studentAnswer: resp.userDescriptiveAnswer || '',
+        referenceAnswer: q.referenceAnswer,
+        ragContext: q.ragContext,
+        maxMarks: q.maxMarks,
+        similarityThreshold: q.similarityThreshold,
+      });
+
+      resp.ragEvaluation = {
+        isEvaluated: true,
+        earnedMarks: ragOut.earnedMarks,
+        similarityScore: ragOut.similarityScore,
+        feedback: ragOut.feedback,
+        evaluatedAt: now,
+      };
+      await resp.save();
+    }
+
+    const totalPossibleMarks = questions.reduce((sum, q) => sum + (q.maxMarks || 0), 0);
+    const totalScore = responses.reduce((sum, r) => sum + (r.ragEvaluation?.earnedMarks ?? 0), 0);
+    const passingThreshold = assessment.passingThreshold ?? 40;
+    const percentage = totalPossibleMarks > 0 ? Math.round((totalScore / totalPossibleMarks) * 100) : 0;
+    const newStatus = percentage >= passingThreshold ? 'PASSED' : 'FAILED';
+
+    result.score = totalScore;
+    result.status = newStatus;
+    await result.save();
+
+    await this.notificationService.createNotification({
+      recipientId: candidateUserId,
+      recipientType: 'CANDIDATE',
+      title: 'Assessment Auto-Evaluated',
+      message: `Your submission for "${assessment.title}" was evaluated (${newStatus}: ${totalScore}/${totalPossibleMarks}).`,
+      type: 'RESULT_RELEASED',
+      relatedType: 'EXAM',
+      relatedId: assessmentId,
+    }).catch(() => {});
+
+    return { score: totalScore, totalPossibleMarks, percentage, status: newStatus };
   }
 
   async deleteAssessment(assessmentId: string, rezulterId: string) {
@@ -655,27 +732,49 @@ export class AssessmentService {
 
       totalPossibleScore += q.maxMarks;
       let earnedMarks = 0;
+      let isEvaluated = q.questionType !== 'descriptive';
+      let similarityScore = 0;
+      let feedback = '';
 
       if (q.questionType === 'mcq') {
         const correctOptions = (q.displayOptions || []).filter(opt => opt.isAnswer).map(opt => opt.optText.trim());
         const userSelected = (answer.userMCQAnswer || []).map(a => a.trim());
 
-        // Check if user selections exactly match correct options
         const isCorrect = correctOptions.length === userSelected.length &&
           correctOptions.every(opt => userSelected.includes(opt));
 
         if (isCorrect) {
           earnedMarks = q.maxMarks;
+          similarityScore = 100;
         }
+        feedback = earnedMarks > 0 ? 'Correct answer' : 'Incorrect answer';
       } else if (q.questionType === 'one_word') {
         const correctAnswer = (q.correctOneWordAnswer || '').trim().toLowerCase();
         const userAns = (answer.userOneWordAnswer || '').trim().toLowerCase();
 
         if (correctAnswer && userAns && correctAnswer === userAns) {
           earnedMarks = q.maxMarks;
+          similarityScore = 100;
         }
+        feedback = earnedMarks > 0 ? 'Correct answer' : 'Incorrect answer';
       } else if (q.questionType === 'descriptive') {
-        hasDescriptiveQuestions = true;
+        if (q.referenceAnswer || q.ragContext) {
+          const ragOut = await this.ragEvaluationService.evaluateDescriptiveAnswer({
+            questionText: q.questionText,
+            studentAnswer: answer.userDescriptiveAnswer || '',
+            referenceAnswer: q.referenceAnswer,
+            ragContext: q.ragContext,
+            maxMarks: q.maxMarks,
+            similarityThreshold: q.similarityThreshold,
+          });
+          earnedMarks = ragOut.earnedMarks;
+          similarityScore = ragOut.similarityScore;
+          feedback = ragOut.feedback;
+          isEvaluated = true;
+        } else {
+          hasDescriptiveQuestions = true;
+          feedback = 'Pending manual evaluation';
+        }
       }
 
       totalScore += earnedMarks;
@@ -691,12 +790,10 @@ export class AssessmentService {
         userOneWordAnswer: answer.userOneWordAnswer,
         userDescriptiveAnswer: answer.userDescriptiveAnswer,
         ragEvaluation: {
-          isEvaluated: q.questionType !== 'descriptive',
+          isEvaluated,
           earnedMarks,
-          similarityScore: earnedMarks > 0 ? 100 : 0,
-          feedback: q.questionType === 'descriptive'
-            ? 'Pending manual evaluation'
-            : (earnedMarks > 0 ? 'Correct answer' : 'Incorrect answer'),
+          similarityScore,
+          feedback,
           evaluatedAt: now
         }
       });

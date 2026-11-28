@@ -29,6 +29,9 @@ function handleControllerError(res: Response, error: unknown, fallbackMessage: s
   if (lower.includes('not found')) {
     return sendResponse(res, StatusCode.NOT_FOUND, false, null, message);
   }
+  if (lower.includes('premium_subscription_required')) {
+    return sendResponse(res, StatusCode.FORBIDDEN, false, null, 'PREMIUM_SUBSCRIPTION_REQUIRED');
+  }
   if (
     lower.includes('draft') ||
     lower.includes('scheduled') ||
@@ -172,6 +175,23 @@ export class AssessmentController {
       return sendResponse(res, StatusCode.OK, true, updated, 'Submission graded successfully');
     } catch (error: unknown) {
       return handleControllerError(res, error, 'Failed to grade submission');
+    }
+  }
+
+  async autoEvaluateSubmission(req: Request, res: Response) {
+    try {
+      const user = (req as any).user;
+      const id = req.params.id as string;
+      const userId = req.params.userId as string;
+
+      if (!user || !user.id) {
+        return sendResponse(res, StatusCode.UNAUTHORIZED, false, null, 'Unauthorized');
+      }
+
+      const updated = await this.assessmentService.autoEvaluateSubmissionWithRag(id, user.id, userId);
+      return sendResponse(res, StatusCode.OK, true, updated, 'AI/RAG evaluation completed');
+    } catch (error: unknown) {
+      return handleControllerError(res, error, 'Failed to auto-evaluate submission');
     }
   }
 

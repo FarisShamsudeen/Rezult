@@ -25,6 +25,9 @@ export const ENDPOINTS = {
     CHAT: {
         BASE: '/chat',
     },
+    SUBSCRIPTIONS: {
+        BASE: '/subscriptions',
+    },
     CANDIDATES: {
         BASE: '/candidates',
         ROOT: '/',

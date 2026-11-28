@@ -7,7 +7,9 @@ import {
 import { useNavigate, useParams } from 'react-router-dom';
 import { SelectQuestionTypeModal } from '../../components/modals/SelectQuestionTypeModal';
 import { QuestionModal } from '../../components/modals/QuestionModal';
+import { PremiumFeatureModal } from '../../components/modals/PremiumFeatureModal';
 import { assessmentService, type CreateQuestionDTO, type CreateAssessmentDTO, type AssessmentStatus } from '../../services/assessment.service';
+import { subscriptionService } from '../../services/subscription.service';
 
 const toLocalDateTimeInput = (value?: Date | string) => {
   if (!value) return '';
@@ -29,6 +31,7 @@ export function RezulterCreateAssessment() {
   const [selectedQuestionType, setSelectedQuestionType] = useState<'mcq' | 'one_word' | 'descriptive'>('mcq');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isLoadingEdit, setIsLoadingEdit] = useState(isEditMode);
+  const [isPremiumModalOpen, setIsPremiumModalOpen] = useState(false);
 
   const [formData, setFormData] = useState<CreateAssessmentDTO>({
     title: 'Full Stack Engineering Evaluation',
@@ -163,6 +166,28 @@ export function RezulterCreateAssessment() {
 
   const totalPoints = formData.questions.reduce((sum, q) => sum + (q.maxMarks || 0), 0);
 
+  const executeSaveAssessment = async () => {
+    try {
+      setIsSubmitting(true);
+      if (isEditMode && id) {
+        await assessmentService.updateAssessment(id, formData);
+        navigate(`/assessments/${id}`);
+      } else {
+        await assessmentService.createAssessment(formData);
+        navigate('/assessments');
+      }
+    } catch (error: any) {
+      if (error.response?.data?.error === 'PREMIUM_SUBSCRIPTION_REQUIRED') {
+        setIsPremiumModalOpen(true);
+        return;
+      }
+      console.error('Failed to save assessment', error);
+      alert(error.response?.data?.error || error.response?.data?.message || 'Failed to save assessment. Please try again.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
   const submitAssessment = async () => {
     if (!formData.title.trim()) {
       alert('Please enter an assessment title');
@@ -176,19 +201,30 @@ export function RezulterCreateAssessment() {
       return;
     }
 
+    const usesPremium = formData.questions.some((q) => q.questionType === 'descriptive') || Boolean(formData.lockdownBrowser);
+    if (!isEditMode && usesPremium) {
+      try {
+        const subRes = await subscriptionService.getMySubscription();
+        if (!subRes.data?.hasPremiumAccess) {
+          setIsPremiumModalOpen(true);
+          return;
+        }
+      } catch {
+        // Proceed and let backend enforce if needed
+      }
+    }
+
+    await executeSaveAssessment();
+  };
+
+  const handlePremiumPlanContinue = async (plan: string) => {
     try {
       setIsSubmitting(true);
-      if (isEditMode && id) {
-        await assessmentService.updateAssessment(id, formData);
-        navigate(`/assessments/${id}`);
-      } else {
-        await assessmentService.createAssessment(formData);
-        navigate('/assessments');
-      }
-    } catch (error: any) {
-      console.error('Failed to save assessment', error);
-      alert(error.response?.data?.error || error.response?.data?.message || 'Failed to save assessment. Please try again.');
-    } finally {
+      const subType = plan === 'monthly' ? 'perMonth' : 'perAssessment';
+      await subscriptionService.checkout(subType);
+      await executeSaveAssessment();
+    } catch (err: any) {
+      alert(err.response?.data?.error || 'Failed to activate subscription');
       setIsSubmitting(false);
     }
   };
@@ -666,6 +702,13 @@ export function RezulterCreateAssessment() {
         initialData={currentEditingIndex !== null ? formData.questions[currentEditingIndex] : null}
         onClose={() => setIsQuestionModalOpen(false)}
         onSave={handleSaveQuestion}
+      />
+
+      {/* Premium Plan Checkout Modal */}
+      <PremiumFeatureModal
+        isOpen={isPremiumModalOpen}
+        onClose={() => setIsPremiumModalOpen(false)}
+        onContinue={handlePremiumPlanContinue}
       />
     </div>
   );

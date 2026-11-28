@@ -72,6 +72,10 @@ router.patch('/:id/submissions/:userId/grade', requireRole([UserRole.REZULTER, U
   assessmentController.gradeSubmission(req, res)
 );
 
+router.post('/:id/submissions/:userId/auto-evaluate', requireRole([UserRole.REZULTER, UserRole.SUPER_ADMIN]), (req, res) => 
+  assessmentController.autoEvaluateSubmission(req, res)
+);
+
 router.delete('/:id', requireRole([UserRole.REZULTER, UserRole.SUPER_ADMIN]), (req, res) => 
   assessmentController.deleteAssessment(req, res)
 );
