@@ -40,6 +40,10 @@ router.get('/:id/result', requireRole(UserRole.CANDIDATE), (req, res) =>
 );
 
 // --- Rezulter / Admin Routes ---
+router.get('/rezulter/dashboard', requireRole([UserRole.REZULTER, UserRole.SUPER_ADMIN]), (req, res) => 
+  assessmentController.getRezulterDashboard(req, res)
+);
+
 router.post('/', requireRole([UserRole.REZULTER, UserRole.SUPER_ADMIN]), (req, res) => 
   assessmentController.create(req, res)
 );

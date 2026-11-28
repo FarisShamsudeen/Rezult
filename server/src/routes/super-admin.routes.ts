@@ -18,5 +18,7 @@ router.use(ensureActiveUser);
 router.use(requireRole(UserRole.SUPER_ADMIN));
 
 router.get(ENDPOINTS.SUPER_ADMIN.DASHBOARD, superAdminController.getDashboardStats);
+router.get(ENDPOINTS.SUPER_ADMIN.ASSESSMENTS, superAdminController.getAllAssessments);
+router.delete(`${ENDPOINTS.SUPER_ADMIN.ASSESSMENTS}/:id`, superAdminController.deleteAssessment);
 
 export default router;

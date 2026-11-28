@@ -108,6 +108,80 @@ export class AssessmentService {
     };
   }
 
+  async getRezulterDashboardStats(rezulterId: string) {
+    const rezulterObjectId = new Types.ObjectId(rezulterId);
+    const [allAssessments, rezulterDoc] = await Promise.all([
+      (this.assessmentRepository as any).model.find({ rezulterId: rezulterObjectId }).sort({ createdAt: -1 }),
+      this.rezulterRepository.findById(rezulterId)
+    ]);
+
+    const assessmentIds = allAssessments.map((a: any) => a._id);
+    const results = assessmentIds.length > 0
+      ? await (this.assessmentResultRepository as any).model.find({
+          assessmentId: { $in: assessmentIds },
+          status: { $ne: 'IN_PROGRESS' }
+        }).sort({ submittedAt: -1 })
+      : [];
+
+    const attendeeCountMap = new Map<string, number>();
+    const scoreSumMap = new Map<string, { sum: number; count: number }>();
+
+    for (const r of results) {
+      const key = r.assessmentId.toString();
+      attendeeCountMap.set(key, (attendeeCountMap.get(key) || 0) + 1);
+      const curr = scoreSumMap.get(key) || { sum: 0, count: 0 };
+      curr.sum += r.score || 0;
+      curr.count += 1;
+      scoreSumMap.set(key, curr);
+    }
+
+    const activeExaminations = allAssessments
+      .filter((a: any) => a.status === 'active')
+      .slice(0, 6)
+      .map((a: any) => ({
+        _id: a._id,
+        title: a.title,
+        status: a.status,
+        durationInMinutes: a.durationInMinutes,
+        inviteToken: a.inviteToken,
+        attendeesCount: attendeeCountMap.get(a._id.toString()) || 0,
+        scheduledEndTime: a.scheduledEndTime
+      }));
+
+    const now = new Date();
+    const upcomingAssessments = allAssessments
+      .filter((a: any) => a.status === 'scheduled' || (a.scheduledStartTime && new Date(a.scheduledStartTime) > now))
+      .slice(0, 5)
+      .map((a: any) => ({
+        _id: a._id,
+        title: a.title,
+        scheduledStartTime: a.scheduledStartTime || a.createdAt,
+        durationInMinutes: a.durationInMinutes,
+        inviteToken: a.inviteToken
+      }));
+
+    const recentPerformance = allAssessments.slice(0, 7).reverse().map((a: any) => {
+      const agg = scoreSumMap.get(a._id.toString());
+      return {
+        label: a.title.slice(0, 12),
+        avgScore: agg && agg.count > 0 ? Math.round(agg.sum / agg.count) : 0,
+        submissions: agg?.count || 0
+      };
+    });
+
+    const uniqueCandidateCount = new Set(results.map((r: any) => r.userId.toString())).size;
+    const activeCandidates = Math.max(rezulterDoc?.candidateIds?.length || 0, uniqueCandidateCount);
+
+    return {
+      totalAssessments: allAssessments.length,
+      activeCandidates,
+      totalSubmissions: results.length,
+      activeExaminations,
+      upcomingAssessments,
+      recentPerformance
+    };
+  }
+
   async getAssessmentByIdForRezulter(assessmentId: string, rezulterId: string) {
     const assessment = await this.assessmentRepository.findById(assessmentId);
     if (!assessment) {

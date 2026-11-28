@@ -33,5 +33,10 @@ export const candidateService = {
   getRezulterCandidates: async (params?: { page?: number; limit?: number; search?: string }) => {
     const response = await api.get('/candidates/rezulter', { params });
     return response.data;
+  },
+
+  getMyRezulters: async () => {
+    const response = await api.get('/candidates/my-rezulters');
+    return response.data;
   }
 };

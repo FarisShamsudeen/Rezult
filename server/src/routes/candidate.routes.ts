@@ -24,4 +24,7 @@ router.patch(ENDPOINTS.CANDIDATES.TOGGLE_STATUS, authMiddleware, ensureActiveUse
 // Rezulter routes
 router.get('/rezulter', authMiddleware, ensureActiveUser, requireRole(UserRole.REZULTER), candidateController.getAllByRezulter);
 
+// Candidate routes
+router.get('/my-rezulters', authMiddleware, ensureActiveUser, requireRole(UserRole.CANDIDATE), candidateController.getMyRezulters);
+
 export default router;

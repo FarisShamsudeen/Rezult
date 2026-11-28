@@ -1,39 +1,69 @@
+import { useState, useEffect } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { assessmentService, type CandidateAssessmentItem } from '../../services/assessment.service';
 
 export function Calendar() {
+  const navigate = useNavigate();
   const daysOfWeek = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
-  
-  // Generating 28 days for the 4-week view shown in the mockup
-  const days = Array.from({ length: 28 }, (_, i) => i + 1);
+  const today = new Date();
 
-  const events = [
-    { day: 1, title: 'Database Mgmt', color: 'border-[#00EBD5]/30 text-[#00EBD5] bg-[#00EBD5]/10', dot: 'bg-[#00EBD5]' },
-    { day: 3, title: 'System Design', color: 'border-[#0072FF]/30 text-[#0072FF] bg-[#0072FF]/10', dot: 'bg-transparent' },
-    { day: 10, title: 'Algorithm Analysis', color: 'border-[#8B5CF6]/30 text-[#8B5CF6] bg-[#8B5CF6]/10', dot: 'bg-transparent' },
-    { day: 13, title: '★ Final Exam', color: 'border-[#F59E0B]/30 text-[#F59E0B] bg-[#F59E0B]/10', dot: 'bg-transparent' },
-    { day: 18, title: 'Viva Voce', color: 'border-[#EC4899]/30 text-[#EC4899] bg-[#EC4899]/10', dot: 'bg-transparent' },
-  ];
+  const [currentMonth, setCurrentMonth] = useState(new Date(today.getFullYear(), today.getMonth(), 1));
+  const [assessments, setAssessments] = useState<CandidateAssessmentItem[]>([]);
+
+  useEffect(() => {
+    const loadAssessments = async () => {
+      try {
+        const res = await assessmentService.getCandidateAssessments();
+        if (res.success && Array.isArray(res.data)) {
+          setAssessments(res.data);
+        }
+      } catch (err) {
+        console.error('Failed to load calendar assessments:', err);
+      }
+    };
+    loadAssessments();
+  }, []);
+
+  const year = currentMonth.getFullYear();
+  const month = currentMonth.getMonth();
+  const firstDayOffset = new Date(year, month, 1).getDay();
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const monthLabel = currentMonth.toLocaleString('en-US', { month: 'long', year: 'numeric' });
+
+  const prevMonth = () => setCurrentMonth(new Date(year, month - 1, 1));
+  const nextMonth = () => setCurrentMonth(new Date(year, month + 1, 1));
+
+  const getEventsForDay = (day: number) => {
+    return assessments.filter((a) => {
+      const targetDate = new Date((a as any).scheduledStartTime || a.submittedAt || a.createdAt);
+      return (
+        targetDate.getFullYear() === year &&
+        targetDate.getMonth() === month &&
+        targetDate.getDate() === day
+      );
+    });
+  };
 
   return (
-    <div className="flex flex-col w-full max-w-6xl mx-auto h-full overflow-hidden pb-8 pr-7">
-      
+    <div className="flex flex-col w-full max-w-6xl mx-auto h-full overflow-y-auto custom-scrollbar pb-8 pr-7">
       {/* Header */}
       <header className="flex flex-col md:flex-row md:items-center justify-between gap-6 pt-4 mb-8">
         <div>
           <h1 className="text-3xl font-bold text-white mb-1 tracking-wide">
-            My Calender
+            My Calendar
           </h1>
-          <p className="text-white/50 text-sm font-medium">Checkout the History and Time Schedules</p>
+          <p className="text-white/50 text-sm font-medium">Checkout your scheduled and completed assessments</p>
         </div>
 
         <div className="flex items-center gap-6">
-          <button className="text-white hover:text-[#00F2FE] transition-colors">
+          <button onClick={prevMonth} className="text-white hover:text-[#00F2FE] transition-colors">
             <ChevronLeft className="w-6 h-6" />
           </button>
-          <h2 className="text-2xl font-bold text-white tracking-wide">
-            March 2026
+          <h2 className="text-2xl font-bold text-white tracking-wide min-w-[200px] text-center">
+            {monthLabel}
           </h2>
-          <button className="text-white hover:text-[#00F2FE] transition-colors">
+          <button onClick={nextMonth} className="text-white hover:text-[#00F2FE] transition-colors">
             <ChevronRight className="w-6 h-6" />
           </button>
         </div>
@@ -41,7 +71,6 @@ export function Calendar() {
 
       {/* Calendar Grid */}
       <div className="flex-1 flex flex-col bg-transparent rounded-[32px] overflow-hidden gap-1">
-        
         {/* Days of Week Header */}
         <div className="grid grid-cols-7 gap-1 mb-1">
           {daysOfWeek.map((day) => (
@@ -53,42 +82,51 @@ export function Calendar() {
 
         {/* Calendar Body */}
         <div className="grid grid-cols-7 gap-1 flex-1">
-          {days.map((day) => {
-            const isActive = day === 2;
-            const event = events.find(e => e.day === day);
-            
+          {Array.from({ length: firstDayOffset }).map((_, idx) => (
+            <div key={`empty-${idx}`} className="bg-[#052844]/30 rounded-[20px] min-h-[100px]" />
+          ))}
+
+          {Array.from({ length: daysInMonth }, (_, i) => i + 1).map((day) => {
+            const isToday =
+              today.getFullYear() === year &&
+              today.getMonth() === month &&
+              today.getDate() === day;
+            const dayEvents = getEventsForDay(day);
+
             return (
-              <div 
-                key={day} 
-                className={`relative p-4 flex flex-col gap-2 rounded-[20px] min-h-[100px] transition-all duration-300
-                  ${isActive 
-                    ? 'bg-[#00F2FE] shadow-[0_0_40px_rgba(0,242,254,0.4)] z-10 scale-[1.02]' 
+              <div
+                key={day}
+                className={`relative p-3 flex flex-col gap-1.5 rounded-[20px] min-h-[100px] transition-all duration-300 ${
+                  isToday
+                    ? 'bg-[#00F2FE] shadow-[0_0_40px_rgba(0,242,254,0.4)] z-10'
                     : 'bg-[#052844] hover:bg-[#07365C]'
-                  }
-                  ${day > 21 ? 'rounded-b-[20px]' : ''}
-                `}
+                }`}
               >
-                <span className={`text-[17px] font-bold ${
-                  isActive ? 'text-[#050505]' : 'text-[#00EBD5]'
-                }`}>
+                <span className={`text-[16px] font-bold ${isToday ? 'text-[#050505]' : 'text-[#00EBD5]'}`}>
                   {day}
                 </span>
 
-                {event && (
-                  <div className={`mt-2 px-3 py-1.5 rounded-lg border text-[10px] font-bold leading-tight ${event.color} flex items-start gap-1.5`}>
-                    {event.dot !== 'bg-transparent' && (
-                      <div className={`w-1.5 h-1.5 rounded-full mt-1 shrink-0 ${event.dot}`} />
-                    )}
-                    <span className="opacity-90">{event.title}</span>
-                  </div>
-                )}
+                {dayEvents.map((ev) => (
+                  <button
+                    key={ev._id}
+                    onClick={() => navigate(ev.hasAttempted ? `/assessments/${ev._id}/result` : `/assessments/${ev._id}/take`)}
+                    className={`text-left px-2.5 py-1 rounded-lg border text-[10px] font-bold leading-tight truncate ${
+                      isToday
+                        ? 'bg-black/20 border-black/20 text-black'
+                        : ev.hasAttempted
+                          ? 'border-emerald-400/30 text-emerald-300 bg-emerald-400/10'
+                          : 'border-[#00EBD5]/30 text-[#00EBD5] bg-[#00EBD5]/10'
+                    }`}
+                    title={ev.title}
+                  >
+                    {ev.title}
+                  </button>
+                ))}
               </div>
             );
           })}
         </div>
-
       </div>
-
     </div>
   );
 }
