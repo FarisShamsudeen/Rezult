@@ -24,6 +24,7 @@ import { RezulterAssessmentDetails } from './pages/rezulter/AssessmentDetails';
 import { RezulterCreateAssessment } from './pages/rezulter/CreateAssessment';
 import { RezulterCandidates } from './pages/rezulter/Candidates';
 import { RezulterHelpAndSupport } from './pages/rezulter/HelpAndSupport';
+import { RezulterProfile } from './pages/rezulter/Profile';
 
 // Super Admin imports
 import { SuperAdminLayout } from './pages/super_admin/Layout';
@@ -118,15 +119,13 @@ const RoleBasedCandidates = () => {
 const RoleBasedSupport = () => {
   const { user } = useAuth();
   if (user?.role === 'rezulter') return <RezulterHelpAndSupport />;
-  // Default to candidate
-  return <div className="text-white p-10 font-bold">Candidate Support Placeholder</div>;
+  return <CandidateConcerns />;
 };
 
 // Role-based Profile Wrapper
 const RoleBasedProfile = () => {
   const { user } = useAuth();
-  if (user?.role === 'rezulter') return <div className="text-white p-10 font-bold">Rezulter Profile Placeholder</div>;
-  // Default to candidate
+  if (user?.role === 'rezulter') return <RezulterProfile />;
   return <CandidateProfile />;
 };
 

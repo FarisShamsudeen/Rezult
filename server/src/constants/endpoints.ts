@@ -13,6 +13,11 @@ export const ENDPOINTS = {
         REFRESH_TOKEN: '/refresh-token',
         LOGOUT: '/logout',
         ME: '/me',
+        PROFILE: '/profile',
+        CHANGE_PASSWORD: '/change-password',
+    },
+    SUPPORT: {
+        BASE: '/support',
     },
     CANDIDATES: {
         BASE: '/candidates',

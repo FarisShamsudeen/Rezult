@@ -7,6 +7,7 @@ interface User {
   id: string;
   name: string;
   email: string;
+  phoneNumber?: string;
   role: 'candidate' | 'rezulter' | 'super_admin';
 }
 
@@ -14,6 +15,7 @@ interface AuthContextType {
   user: User | null;
   token: string | null;
   login: (userData: User, token: string) => void;
+  updateUser: (userData: Partial<User>) => void;
   logout: () => void;
   isAuthenticated: boolean;
 }
@@ -92,6 +94,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     localStorage.setItem('user', JSON.stringify(userData));
   };
 
+  const updateUser = (userData: Partial<User>) => {
+    setUser((prev) => {
+      if (!prev) return prev;
+      const updated = { ...prev, ...userData };
+      localStorage.setItem('user', JSON.stringify(updated));
+      return updated;
+    });
+  };
+
   const logout = () => {
     setUser(null);
     setToken(null);
@@ -106,7 +117,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   return (
-    <AuthContext.Provider value={{ user, token, login, logout, isAuthenticated: !!token }}>
+    <AuthContext.Provider value={{ user, token, login, updateUser, logout, isAuthenticated: !!token }}>
       {children}
       <BlockedModal isOpen={isBlockedModalOpen} onConfirm={handleBlockedConfirm} />
     </AuthContext.Provider>

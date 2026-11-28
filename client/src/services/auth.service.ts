@@ -39,5 +39,20 @@ export const authService = {
   async logout() {
     const response = await api.post('/auth/logout');
     return response.data;
+  },
+
+  async getProfile() {
+    const response = await api.get('/auth/profile');
+    return response.data;
+  },
+
+  async updateProfile(data: { name: string; phoneNumber?: string }) {
+    const response = await api.patch('/auth/profile', data);
+    return response.data;
+  },
+
+  async changePassword(data: { currentPassword: string; newPassword: string }) {
+    const response = await api.patch('/auth/change-password', data);
+    return response.data;
   }
 };

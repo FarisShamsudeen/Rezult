@@ -24,6 +24,9 @@ export interface IAuthService {
   resendOTP(role: UserRole, email: string, purpose: OtpPurpose): Promise<IAuthResponse>;
   refreshAccessToken(refreshToken: string): Promise<IAuthResponse>;
   checkUserActiveStatus(id: string, role: string): Promise<boolean>;
+  getProfile(id: string, role: string): Promise<CandidateResponseDTO | RezulterResponseDTO>;
+  updateProfile(id: string, role: string, data: { name: string; phoneNumber?: string }): Promise<CandidateResponseDTO | RezulterResponseDTO>;
+  changePassword(id: string, role: string, currentPassword: string, newPassword: string): Promise<{ message: string }>;
 }
 
 export interface ICandidateService {
