@@ -13,6 +13,7 @@ import superAdminRoutes from './routes/super-admin.routes';
 import supportRoutes from './routes/support.routes';
 import notificationRoutes from './routes/notification.routes';
 import chatRoutes from './routes/chat.routes';
+import subscriptionRoutes from './routes/subscription.routes';
 import { StatusCode } from './enums';
 import { ENDPOINTS } from './constants/endpoints';
 
@@ -38,6 +39,7 @@ app.use(`${ENDPOINTS.API_BASE}${ENDPOINTS.SUPER_ADMIN.BASE}`, superAdminRoutes);
 app.use(`${ENDPOINTS.API_BASE}${ENDPOINTS.SUPPORT.BASE}`, supportRoutes);
 app.use(`${ENDPOINTS.API_BASE}${ENDPOINTS.NOTIFICATIONS.BASE}`, notificationRoutes);
 app.use(`${ENDPOINTS.API_BASE}${ENDPOINTS.CHAT.BASE}`, chatRoutes);
+app.use(`${ENDPOINTS.API_BASE}${ENDPOINTS.SUBSCRIPTIONS.BASE}`, subscriptionRoutes);
 
 // Health check route
 app.get(`${ENDPOINTS.API_BASE}${ENDPOINTS.HEALTH}`, (req, res) => {

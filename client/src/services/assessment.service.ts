@@ -157,6 +157,10 @@ export const assessmentService = {
     const response = await api.patch(`/assessments/${assessmentId}/submissions/${userId}/grade`, { grades });
     return response.data;
   },
+  autoEvaluateSubmission: async (assessmentId: string, userId: string) => {
+    const response = await api.post(`/assessments/${assessmentId}/submissions/${userId}/auto-evaluate`);
+    return response.data;
+  },
   deleteAssessment: async (id: string) => {
     const response = await api.delete(`/assessments/${id}`);
     return response.data;

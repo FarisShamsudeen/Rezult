@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft, Clock, Users, Award, CheckCircle,
-  Trash2, Copy, Check, FileText, Edit2, Eye, X
+  Trash2, Copy, Check, FileText, Edit2, Eye, X, Sparkles
 } from 'lucide-react';
 import { assessmentService, type AssessmentStatus } from '../../services/assessment.service';
 
@@ -22,6 +22,7 @@ export function RezulterAssessmentDetails() {
   const [submissionDetails, setSubmissionDetails] = useState<any>(null);
   const [gradeInputs, setGradeInputs] = useState<Record<string, { earnedMarks: number; feedback: string }>>({});
   const [savingGrades, setSavingGrades] = useState(false);
+  const [autoGrading, setAutoGrading] = useState(false);
 
   useEffect(() => {
     if (!id) return;
@@ -112,6 +113,20 @@ export function RezulterAssessmentDetails() {
       alert(err.response?.data?.error || 'Failed to save grades');
     } finally {
       setSavingGrades(false);
+    }
+  };
+
+  const handleAutoEvaluateRag = async () => {
+    if (!id || !submissionDetails) return;
+    try {
+      setAutoGrading(true);
+      await assessmentService.autoEvaluateSubmission(id, submissionDetails.candidate.id);
+      await openSubmissionReview(submissionDetails.candidate.id);
+      await loadDetails();
+    } catch (err: any) {
+      alert(err.response?.data?.error || 'Failed to run AI/RAG evaluation');
+    } finally {
+      setAutoGrading(false);
     }
   };
 
@@ -446,20 +461,30 @@ export function RezulterAssessmentDetails() {
               ))}
             </div>
 
-            <div className="flex items-center justify-end gap-3 px-6 py-4 border-t border-white/10 bg-[#0E1317]">
+            <div className="flex items-center justify-between gap-3 px-6 py-4 border-t border-white/10 bg-[#0E1317]">
               <button
-                onClick={() => setSubmissionDetails(null)}
-                className="px-5 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-white/70 text-xs font-bold"
+                onClick={handleAutoEvaluateRag}
+                disabled={autoGrading}
+                className="px-4 py-2.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 text-xs font-bold flex items-center gap-1.5 disabled:opacity-50"
               >
-                Cancel
+                <Sparkles className="w-3.5 h-3.5" />
+                {autoGrading ? 'Evaluating...' : 'AI / RAG Auto-Grade'}
               </button>
-              <button
-                onClick={handleSaveGrades}
-                disabled={savingGrades}
-                className="px-6 py-2.5 rounded-xl bg-[#00EBD5] hover:brightness-110 text-black text-xs font-bold disabled:opacity-50"
-              >
-                {savingGrades ? 'Saving...' : 'Save & Finalize Grade'}
-              </button>
+              <div className="flex items-center gap-3">
+                <button
+                  onClick={() => setSubmissionDetails(null)}
+                  className="px-5 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-white/70 text-xs font-bold"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleSaveGrades}
+                  disabled={savingGrades}
+                  className="px-6 py-2.5 rounded-xl bg-[#00EBD5] hover:brightness-110 text-black text-xs font-bold disabled:opacity-50"
+                >
+                  {savingGrades ? 'Saving...' : 'Save & Finalize Grade'}
+                </button>
+              </div>
             </div>
           </div>
         </div>
