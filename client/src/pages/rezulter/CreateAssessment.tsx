@@ -1,15 +1,26 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { 
   SlidersHorizontal, Database, MonitorPlay, 
   Settings, Shield, Plus, Edit2, Trash2, 
   CheckCircle2, Rocket, ArrowLeft, ArrowRight
 } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { SelectQuestionTypeModal } from '../../components/modals/SelectQuestionTypeModal';
 import { QuestionModal } from '../../components/modals/QuestionModal';
-import { assessmentService, type CreateQuestionDTO, type CreateAssessmentDTO } from '../../services/assessment.service';
+import { assessmentService, type CreateQuestionDTO, type CreateAssessmentDTO, type AssessmentStatus } from '../../services/assessment.service';
+
+const toLocalDateTimeInput = (value?: Date | string) => {
+  if (!value) return '';
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return '';
+  const offset = d.getTimezoneOffset();
+  const local = new Date(d.getTime() - offset * 60000);
+  return local.toISOString().slice(0, 16);
+};
 
 export function RezulterCreateAssessment() {
+  const { id } = useParams<{ id?: string }>();
+  const isEditMode = Boolean(id);
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<'parameters' | 'question_bank' | 'preview'>('parameters');
   const [isQuestionTypeModalOpen, setIsQuestionTypeModalOpen] = useState(false);
@@ -17,6 +28,7 @@ export function RezulterCreateAssessment() {
   const [currentEditingIndex, setCurrentEditingIndex] = useState<number | null>(null);
   const [selectedQuestionType, setSelectedQuestionType] = useState<'mcq' | 'one_word' | 'descriptive'>('mcq');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isLoadingEdit, setIsLoadingEdit] = useState(isEditMode);
 
   const [formData, setFormData] = useState<CreateAssessmentDTO>({
     title: 'Full Stack Engineering Evaluation',
@@ -29,6 +41,7 @@ export function RezulterCreateAssessment() {
     isImmediateResult: true,
     isRestrictedOthers: true,
     timezone: 'UTC',
+    status: 'active',
     questions: [
       {
         questionType: 'mcq',
@@ -55,6 +68,51 @@ export function RezulterCreateAssessment() {
       }
     ]
   });
+
+  useEffect(() => {
+    if (!id) return;
+    const loadExisting = async () => {
+      try {
+        setIsLoadingEdit(true);
+        const res = await assessmentService.getAssessmentDetailsForRezulter(id);
+        const { assessment, questions } = res.data;
+        setFormData({
+          title: assessment.title,
+          description: assessment.description || '',
+          durationInMinutes: assessment.durationInMinutes,
+          passingThreshold: assessment.passingThreshold ?? 40,
+          scheduledStartTime: assessment.scheduledStartTime,
+          scheduledEndTime: assessment.scheduledEndTime,
+          isQuestionsInOrder: assessment.isQuestionsInOrder ?? false,
+          isImmediateResult: assessment.isImmediateResult ?? true,
+          isRestrictedOthers: assessment.isRestrictedOthers ?? true,
+          lockdownBrowser: assessment.lockdownBrowser ?? false,
+          timezone: assessment.timezone || 'UTC',
+          status: assessment.status || 'active',
+          questions: (questions || []).map((q: any) => ({
+            questionType: q.questionType,
+            questionText: q.questionText,
+            maxMarks: q.maxMarks,
+            displayOptions: q.displayOptions?.map((o: any) => ({
+              optText: o.optText,
+              isAnswer: Boolean(o.isAnswer),
+              optMark: o.optMark ?? 0,
+            })),
+            correctOneWordAnswer: q.correctOneWordAnswer,
+            referenceAnswer: q.referenceAnswer,
+            ragContext: q.ragContext,
+            similarityThreshold: q.similarityThreshold,
+          })),
+        });
+      } catch (err: any) {
+        alert(err.response?.data?.error || 'Failed to load assessment for editing');
+        navigate('/assessments');
+      } finally {
+        setIsLoadingEdit(false);
+      }
+    };
+    loadExisting();
+  }, [id, navigate]);
 
   const handleSelectQuestionType = (type: string) => {
     let normalizedType: 'mcq' | 'one_word' | 'descriptive' = 'mcq';
@@ -120,15 +178,29 @@ export function RezulterCreateAssessment() {
 
     try {
       setIsSubmitting(true);
-      await assessmentService.createAssessment(formData);
-      navigate('/assessments');
+      if (isEditMode && id) {
+        await assessmentService.updateAssessment(id, formData);
+        navigate(`/assessments/${id}`);
+      } else {
+        await assessmentService.createAssessment(formData);
+        navigate('/assessments');
+      }
     } catch (error: any) {
-      console.error('Failed to create assessment', error);
-      alert(error.response?.data?.error || error.response?.data?.message || 'Failed to create assessment. Please try again.');
+      console.error('Failed to save assessment', error);
+      alert(error.response?.data?.error || error.response?.data?.message || 'Failed to save assessment. Please try again.');
     } finally {
       setIsSubmitting(false);
     }
   };
+
+  if (isLoadingEdit) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[60vh] text-white">
+        <div className="w-10 h-10 border-4 border-[#00EBD5] border-t-transparent rounded-full animate-spin mb-4" />
+        <p className="text-white/60 font-medium">Loading assessment...</p>
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-8 w-full max-w-[1200px] mx-auto h-full overflow-y-auto pr-4 custom-scrollbar pb-12">
@@ -136,7 +208,7 @@ export function RezulterCreateAssessment() {
       <header className="flex flex-col md:flex-row md:items-center justify-between gap-6 pt-2">
         <div>
           <h1 className="text-[26px] font-bold text-white mb-1 tracking-wide">
-            Create Assessment
+            {isEditMode ? 'Edit Assessment' : 'Create Assessment'}
           </h1>
           <p className="text-white/50 text-[14px] font-medium tracking-wide">
             Design your examination, configure rules, and curate questions.
@@ -253,6 +325,45 @@ export function RezulterCreateAssessment() {
                       />
                       <span className="absolute right-4 top-1/2 -translate-y-1/2 text-white/40 font-bold">%</span>
                     </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                  <div>
+                    <label className="block text-white/60 text-[11px] font-bold uppercase tracking-widest mb-2">
+                      Publication Status
+                    </label>
+                    <select
+                      value={formData.status || 'active'}
+                      onChange={(e) => setFormData(prev => ({ ...prev, status: e.target.value as AssessmentStatus }))}
+                      className="w-full bg-[#1A2328] border border-white/5 text-white text-[14px] font-medium rounded-xl px-4 py-3.5 focus:outline-none focus:border-[#00EBD5]/50 transition-colors"
+                    >
+                      <option value="active">Active (Open Now)</option>
+                      <option value="scheduled">Scheduled (Time Window)</option>
+                      <option value="draft">Draft (Hidden)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-white/60 text-[11px] font-bold uppercase tracking-widest mb-2">
+                      Window Start
+                    </label>
+                    <input
+                      type="datetime-local"
+                      value={toLocalDateTimeInput(formData.scheduledStartTime)}
+                      onChange={(e) => setFormData(prev => ({ ...prev, scheduledStartTime: e.target.value ? new Date(e.target.value) : undefined }))}
+                      className="w-full bg-[#1A2328] border border-white/5 text-white text-[14px] font-medium rounded-xl px-4 py-3.5 focus:outline-none focus:border-[#00EBD5]/50 transition-colors"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-white/60 text-[11px] font-bold uppercase tracking-widest mb-2">
+                      Window End
+                    </label>
+                    <input
+                      type="datetime-local"
+                      value={toLocalDateTimeInput(formData.scheduledEndTime)}
+                      onChange={(e) => setFormData(prev => ({ ...prev, scheduledEndTime: e.target.value ? new Date(e.target.value) : undefined }))}
+                      className="w-full bg-[#1A2328] border border-white/5 text-white text-[14px] font-medium rounded-xl px-4 py-3.5 focus:outline-none focus:border-[#00EBD5]/50 transition-colors"
+                    />
                   </div>
                 </div>
               </div>
@@ -530,7 +641,9 @@ export function RezulterCreateAssessment() {
                 disabled={isSubmitting}
                 className="bg-[#00EBD5] hover:brightness-110 disabled:opacity-50 disabled:cursor-not-allowed text-black text-[15px] font-bold px-10 py-4 rounded-full flex items-center gap-2 transition-all shadow-[0_0_20px_rgba(0,235,213,0.3)]"
               >
-                {isSubmitting ? 'Creating Assessment...' : 'Publish Assessment'}
+                {isSubmitting
+                  ? (isEditMode ? 'Saving Changes...' : 'Creating Assessment...')
+                  : (isEditMode ? 'Save Changes' : 'Publish Assessment')}
                 {!isSubmitting && <Rocket className="w-5 h-5" />}
               </button>
             </div>

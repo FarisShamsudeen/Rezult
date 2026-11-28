@@ -83,6 +83,7 @@ export function AssessmentResult() {
   }
 
   const isPassed = result.status === 'PASSED';
+  const isPending = result.status === 'PENDING';
 
   return (
     <div className="w-full max-w-5xl mx-auto flex flex-col h-full overflow-y-auto pr-4 pb-12 custom-scrollbar">
@@ -101,17 +102,19 @@ export function AssessmentResult() {
         className="bg-[#0A0D14] border border-white/5 rounded-[36px] p-8 md:p-12 mb-10 shadow-2xl relative overflow-hidden"
       >
         <div className={`absolute top-0 inset-x-0 h-3 ${
-          isPassed ? 'bg-gradient-to-r from-[#00EBD5] to-[#0072FF]' : 'bg-red-500'
+          isPending ? 'bg-amber-500' : isPassed ? 'bg-gradient-to-r from-[#00EBD5] to-[#0072FF]' : 'bg-red-500'
         }`} />
 
         <div className="flex flex-col md:flex-row items-center justify-between gap-8">
           <div className="flex flex-col items-center md:items-start text-center md:text-left">
             <span className={`px-4 py-1.5 rounded-full text-xs font-bold tracking-wider uppercase mb-3 ${
-              isPassed 
-                ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/30' 
-                : 'bg-red-500/10 text-red-400 border border-red-500/30'
+              isPending
+                ? 'bg-amber-500/10 text-amber-400 border border-amber-500/30'
+                : isPassed 
+                  ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/30' 
+                  : 'bg-red-500/10 text-red-400 border border-red-500/30'
             }`}>
-              {result.status}
+              {isPending ? 'PENDING MANUAL REVIEW' : result.status}
             </span>
 
             <h1 className="text-3xl md:text-4xl font-extrabold text-white mb-2">
@@ -155,7 +158,7 @@ export function AssessmentResult() {
           </div>
           <div className="bg-[#13111C] p-4 rounded-2xl border border-white/5">
             <span className="text-xs text-white/50 font-medium block mb-1">Status</span>
-            <span className={`text-xl font-bold ${isPassed ? 'text-emerald-400' : 'text-red-400'}`}>
+            <span className={`text-xl font-bold ${isPending ? 'text-amber-400' : isPassed ? 'text-emerald-400' : 'text-red-400'}`}>
               {result.status}
             </span>
           </div>

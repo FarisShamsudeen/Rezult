@@ -15,18 +15,21 @@ export interface CreateQuestionDTO {
   similarityThreshold?: number;
 }
 
+export type AssessmentStatus = 'draft' | 'scheduled' | 'active' | 'completed';
+
 export interface CreateAssessmentDTO {
   title: string;
   description?: string;
   durationInMinutes: number;
   passingThreshold?: number;
-  scheduledStartTime?: Date;
-  scheduledEndTime?: Date;
+  scheduledStartTime?: Date | string;
+  scheduledEndTime?: Date | string;
   isQuestionsInOrder?: boolean;
   isImmediateResult?: boolean;
   isRestrictedOthers?: boolean;
   lockdownBrowser?: boolean;
   timezone?: string;
+  status?: AssessmentStatus;
   questions: CreateQuestionDTO[];
 }
 
@@ -58,13 +61,17 @@ export interface QuestionForTaking {
 
 export interface AssessmentForTakingResponse {
   alreadySubmitted: boolean;
+  remainingSeconds?: number;
+  startedAt?: string;
   assessment: {
     _id: string;
     title: string;
     description?: string;
     durationInMinutes: number;
+    passingThreshold?: number;
     isQuestionsInOrder: boolean;
     isImmediateResult: boolean;
+    lockdownBrowser?: boolean;
   };
   questions: QuestionForTaking[];
   result?: any;
@@ -81,6 +88,7 @@ export interface SubmitAnswerPayload {
 export interface SubmitAssessmentPayload {
   answers: SubmitAnswerPayload[];
   timeSpentSeconds?: number;
+  tabSwitches?: number;
 }
 
 export interface AssessmentResultBreakdown {
@@ -123,6 +131,26 @@ export const assessmentService = {
   },
   getAssessmentDetailsForRezulter: async (id: string) => {
     const response = await api.get(`/assessments/details/${id}`);
+    return response.data;
+  },
+  updateAssessment: async (id: string, data: Partial<CreateAssessmentDTO>) => {
+    const response = await api.put(`/assessments/${id}`, data);
+    return response.data;
+  },
+  updateAssessmentStatus: async (id: string, status: AssessmentStatus) => {
+    const response = await api.patch(`/assessments/${id}/status`, { status });
+    return response.data;
+  },
+  getSubmissionDetails: async (assessmentId: string, userId: string) => {
+    const response = await api.get(`/assessments/${assessmentId}/submissions/${userId}`);
+    return response.data;
+  },
+  gradeSubmission: async (
+    assessmentId: string,
+    userId: string,
+    grades: { questionId: string; earnedMarks: number; feedback?: string }[]
+  ) => {
+    const response = await api.patch(`/assessments/${assessmentId}/submissions/${userId}/grade`, { grades });
     return response.data;
   },
   deleteAssessment: async (id: string) => {

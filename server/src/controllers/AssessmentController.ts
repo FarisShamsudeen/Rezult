@@ -1,9 +1,47 @@
 import { Request, Response } from 'express';
+import { z } from 'zod';
 import { AssessmentService } from '../services/AssessmentService';
-import { CreateAssessmentDTO } from '../dtos/assessment.dto';
-import { SubmitAssessmentDTO } from '../dtos/submitAssessment.dto';
 import { sendResponse } from '../utils/responseHandler';
 import { StatusCode } from '../enums';
+import {
+  createAssessmentSchema,
+  updateAssessmentSchema,
+  updateAssessmentStatusSchema,
+  submitAssessmentSchema,
+  gradeSubmissionSchema,
+} from '../validations/assessment.validation';
+
+function handleControllerError(res: Response, error: unknown, fallbackMessage: string) {
+  if (error instanceof z.ZodError) {
+    return sendResponse(
+      res,
+      StatusCode.BAD_REQUEST,
+      false,
+      null,
+      error.issues.map((e) => e.message).join(', ')
+    );
+  }
+  const message = error instanceof Error ? error.message : fallbackMessage;
+  const lower = message.toLowerCase();
+  if (lower.includes('unauthorized')) {
+    return sendResponse(res, StatusCode.FORBIDDEN, false, null, message);
+  }
+  if (lower.includes('not found')) {
+    return sendResponse(res, StatusCode.NOT_FOUND, false, null, message);
+  }
+  if (
+    lower.includes('draft') ||
+    lower.includes('scheduled') ||
+    lower.includes('closed') ||
+    lower.includes('completed') ||
+    lower.includes('time limit') ||
+    lower.includes('cannot replace')
+  ) {
+    return sendResponse(res, StatusCode.BAD_REQUEST, false, null, message);
+  }
+  console.error(fallbackMessage, error);
+  return sendResponse(res, StatusCode.INTERNAL_SERVER_ERROR, false, null, message || fallbackMessage);
+}
 
 export class AssessmentController {
   constructor(private assessmentService: AssessmentService) {}
@@ -15,12 +53,43 @@ export class AssessmentController {
         return sendResponse(res, StatusCode.UNAUTHORIZED, false, null, 'Unauthorized');
       }
 
-      const dto: CreateAssessmentDTO = req.body;
+      const dto = createAssessmentSchema.parse(req.body);
       const newAssessment = await this.assessmentService.createAssessment(user.id, dto);
       return sendResponse(res, StatusCode.CREATED, true, newAssessment);
-    } catch (error: any) {
-      console.error('Assessment creation error:', error);
-      return sendResponse(res, StatusCode.INTERNAL_SERVER_ERROR, false, null, error.message || 'Failed to create assessment');
+    } catch (error: unknown) {
+      return handleControllerError(res, error, 'Failed to create assessment');
+    }
+  }
+
+  async update(req: Request, res: Response) {
+    try {
+      const user = (req as any).user;
+      const id = req.params.id as string;
+      if (!user || !user.id) {
+        return sendResponse(res, StatusCode.UNAUTHORIZED, false, null, 'Unauthorized');
+      }
+
+      const dto = updateAssessmentSchema.parse(req.body);
+      const updated = await this.assessmentService.updateAssessment(id, user.id, dto);
+      return sendResponse(res, StatusCode.OK, true, updated);
+    } catch (error: unknown) {
+      return handleControllerError(res, error, 'Failed to update assessment');
+    }
+  }
+
+  async updateStatus(req: Request, res: Response) {
+    try {
+      const user = (req as any).user;
+      const id = req.params.id as string;
+      if (!user || !user.id) {
+        return sendResponse(res, StatusCode.UNAUTHORIZED, false, null, 'Unauthorized');
+      }
+
+      const { status } = updateAssessmentStatusSchema.parse(req.body);
+      const updated = await this.assessmentService.updateAssessmentStatus(id, user.id, status);
+      return sendResponse(res, StatusCode.OK, true, updated);
+    } catch (error: unknown) {
+      return handleControllerError(res, error, 'Failed to update assessment status');
     }
   }
 
@@ -33,18 +102,14 @@ export class AssessmentController {
       const page = parseInt(req.query.page as string, 10) || 1;
       const limit = parseInt(req.query.limit as string, 10) || 10;
       const search = (req.query.search as string) || '';
-      
+
       const result = await this.assessmentService.getAllAssessmentsByRezulter(user.id, { page, limit, search });
       return sendResponse(res, StatusCode.OK, true, result);
-    } catch (error: any) {
-      console.error('Fetch assessments error:', error);
-      return sendResponse(res, StatusCode.INTERNAL_SERVER_ERROR, false, null, error.message || 'Failed to fetch assessments');
+    } catch (error: unknown) {
+      return handleControllerError(res, error, 'Failed to fetch assessments');
     }
   }
 
-  /**
-   * Rezulter: View single assessment with questions, stats, and submissions
-   */
   async getByIdForRezulter(req: Request, res: Response) {
     try {
       const user = (req as any).user;
@@ -56,15 +121,46 @@ export class AssessmentController {
 
       const result = await this.assessmentService.getAssessmentByIdForRezulter(id, user.id);
       return sendResponse(res, StatusCode.OK, true, result);
-    } catch (error: any) {
-      console.error('Fetch assessment details error:', error);
-      return sendResponse(res, StatusCode.INTERNAL_SERVER_ERROR, false, null, error.message || 'Failed to load assessment details');
+    } catch (error: unknown) {
+      return handleControllerError(res, error, 'Failed to load assessment details');
     }
   }
 
-  /**
-   * Rezulter: Delete assessment
-   */
+  async getSubmissionDetails(req: Request, res: Response) {
+    try {
+      const user = (req as any).user;
+      const id = req.params.id as string;
+      const userId = req.params.userId as string;
+
+      if (!user || !user.id) {
+        return sendResponse(res, StatusCode.UNAUTHORIZED, false, null, 'Unauthorized');
+      }
+
+      const details = await this.assessmentService.getCandidateSubmissionDetails(id, user.id, userId);
+      return sendResponse(res, StatusCode.OK, true, details);
+    } catch (error: unknown) {
+      return handleControllerError(res, error, 'Failed to load candidate submission');
+    }
+  }
+
+  async gradeSubmission(req: Request, res: Response) {
+    try {
+      const user = (req as any).user;
+      const id = req.params.id as string;
+      const userId = req.params.userId as string;
+
+      if (!user || !user.id) {
+        return sendResponse(res, StatusCode.UNAUTHORIZED, false, null, 'Unauthorized');
+      }
+
+      const dto = gradeSubmissionSchema.parse(req.body);
+      const updated = await this.assessmentService.gradeCandidateSubmission(id, user.id, userId, dto);
+      return sendResponse(res, StatusCode.OK, true, updated, 'Submission graded successfully');
+    } catch (error: unknown) {
+      return handleControllerError(res, error, 'Failed to grade submission');
+    }
+  }
+
   async deleteAssessment(req: Request, res: Response) {
     try {
       const user = (req as any).user;
@@ -76,15 +172,11 @@ export class AssessmentController {
 
       await this.assessmentService.deleteAssessment(id, user.id);
       return sendResponse(res, StatusCode.OK, true, null, 'Assessment deleted successfully');
-    } catch (error: any) {
-      console.error('Delete assessment error:', error);
-      return sendResponse(res, StatusCode.INTERNAL_SERVER_ERROR, false, null, error.message || 'Failed to delete assessment');
+    } catch (error: unknown) {
+      return handleControllerError(res, error, 'Failed to delete assessment');
     }
   }
 
-  /**
-   * Candidate: Get all available/assigned assessments
-   */
   async getCandidateAssessments(req: Request, res: Response) {
     try {
       const user = (req as any).user;
@@ -94,15 +186,11 @@ export class AssessmentController {
 
       const assessments = await this.assessmentService.getAvailableAssessmentsForCandidate(user.id);
       return sendResponse(res, StatusCode.OK, true, assessments);
-    } catch (error: any) {
-      console.error('Get candidate assessments error:', error);
-      return sendResponse(res, StatusCode.INTERNAL_SERVER_ERROR, false, null, error.message || 'Failed to fetch candidate assessments');
+    } catch (error: unknown) {
+      return handleControllerError(res, error, 'Failed to fetch candidate assessments');
     }
   }
 
-  /**
-   * Candidate: Join assessment by token
-   */
   async joinByToken(req: Request, res: Response) {
     try {
       const user = (req as any).user;
@@ -117,14 +205,11 @@ export class AssessmentController {
       }
 
       return sendResponse(res, StatusCode.OK, true, assessment);
-    } catch (error: any) {
-      return sendResponse(res, StatusCode.BAD_REQUEST, false, null, error.message || 'Failed to join assessment');
+    } catch (error: unknown) {
+      return handleControllerError(res, error, 'Failed to join assessment');
     }
   }
 
-  /**
-   * Candidate: Load assessment for taking (strips correct answers)
-   */
   async getForTaking(req: Request, res: Response) {
     try {
       const user = (req as any).user;
@@ -136,36 +221,28 @@ export class AssessmentController {
 
       const data = await this.assessmentService.getAssessmentForTaking(id, user.id);
       return sendResponse(res, StatusCode.OK, true, data);
-    } catch (error: any) {
-      console.error('Get assessment for taking error:', error);
-      return sendResponse(res, StatusCode.INTERNAL_SERVER_ERROR, false, null, error.message || 'Failed to load assessment');
+    } catch (error: unknown) {
+      return handleControllerError(res, error, 'Failed to load assessment');
     }
   }
 
-  /**
-   * Candidate: Submit answers
-   */
   async submitAssessment(req: Request, res: Response) {
     try {
       const user = (req as any).user;
       const id = req.params.id as string;
-      const submission: SubmitAssessmentDTO = req.body;
 
       if (!user || !user.id) {
         return sendResponse(res, StatusCode.UNAUTHORIZED, false, null, 'Unauthorized');
       }
 
+      const submission = submitAssessmentSchema.parse(req.body);
       const result = await this.assessmentService.submitAssessment(id, user.id, submission);
       return sendResponse(res, StatusCode.OK, true, result, 'Assessment submitted successfully');
-    } catch (error: any) {
-      console.error('Assessment submission error:', error);
-      return sendResponse(res, StatusCode.INTERNAL_SERVER_ERROR, false, null, error.message || 'Failed to submit assessment');
+    } catch (error: unknown) {
+      return handleControllerError(res, error, 'Failed to submit assessment');
     }
   }
 
-  /**
-   * Candidate: Get Result
-   */
   async getResult(req: Request, res: Response) {
     try {
       const user = (req as any).user;
@@ -177,9 +254,8 @@ export class AssessmentController {
 
       const result = await this.assessmentService.getCandidateAssessmentResult(id, user.id);
       return sendResponse(res, StatusCode.OK, true, result);
-    } catch (error: any) {
-      console.error('Fetch result error:', error);
-      return sendResponse(res, StatusCode.INTERNAL_SERVER_ERROR, false, null, error.message || 'Failed to load assessment result');
+    } catch (error: unknown) {
+      return handleControllerError(res, error, 'Failed to load assessment result');
     }
   }
 }

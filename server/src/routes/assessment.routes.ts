@@ -52,6 +52,22 @@ router.get('/details/:id', requireRole([UserRole.REZULTER, UserRole.SUPER_ADMIN]
   assessmentController.getByIdForRezulter(req, res)
 );
 
+router.put('/:id', requireRole([UserRole.REZULTER, UserRole.SUPER_ADMIN]), (req, res) => 
+  assessmentController.update(req, res)
+);
+
+router.patch('/:id/status', requireRole([UserRole.REZULTER, UserRole.SUPER_ADMIN]), (req, res) => 
+  assessmentController.updateStatus(req, res)
+);
+
+router.get('/:id/submissions/:userId', requireRole([UserRole.REZULTER, UserRole.SUPER_ADMIN]), (req, res) => 
+  assessmentController.getSubmissionDetails(req, res)
+);
+
+router.patch('/:id/submissions/:userId/grade', requireRole([UserRole.REZULTER, UserRole.SUPER_ADMIN]), (req, res) => 
+  assessmentController.gradeSubmission(req, res)
+);
+
 router.delete('/:id', requireRole([UserRole.REZULTER, UserRole.SUPER_ADMIN]), (req, res) => 
   assessmentController.deleteAssessment(req, res)
 );
