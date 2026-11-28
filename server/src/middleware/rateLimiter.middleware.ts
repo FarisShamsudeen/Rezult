@@ -3,7 +3,7 @@ import rateLimit from 'express-rate-limit';
 // Global Rate Limiter: Applies to all endpoints to prevent general abuse
 export const globalLimiter = rateLimit({
     windowMs: 15 * 60 * 1000, // 15 minutes
-    limit: 100, // Limit each IP to 100 requests per `window` (here, per 15 minutes)
+    limit: 1000, // Allow normal SPA traffic across multiple tabs
     standardHeaders: 'draft-7', // draft-6: `RateLimit-*` headers; draft-7: combined `RateLimit` header
     legacyHeaders: false, // Disable the `X-RateLimit-*` headers
     message: {

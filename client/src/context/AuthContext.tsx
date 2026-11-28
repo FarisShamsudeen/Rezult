@@ -66,9 +66,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
 
     if (token) {
-      // Check immediately and then every 15 seconds
+      // Check immediately and then every 60 seconds
       checkSession();
-      intervalId = setInterval(checkSession, 15000);
+      intervalId = setInterval(checkSession, 60000);
     }
 
     return () => {
