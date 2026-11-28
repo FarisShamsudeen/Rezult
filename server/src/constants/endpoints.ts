@@ -34,6 +34,7 @@ export const ENDPOINTS = {
     SUPER_ADMIN: {
         BASE: '/super-admin',
         DASHBOARD: '/dashboard',
+        ASSESSMENTS: '/assessments',
     },
     ASSESSMENTS: {
         BASE: '/assessments',

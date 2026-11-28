@@ -1,30 +1,80 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import {
   Bell, LayoutDashboard, FileText,
-  ClipboardList, Users, TrendingUp, MoreVertical, Zap, PlusCircle,
-  ChevronRight, Link as LinkIcon, Copy, Plus, HelpCircle, LogOutIcon
+  ClipboardList, Users, Zap, PlusCircle,
+  ChevronRight, Link as LinkIcon, Copy, Check, Plus, HelpCircle, LogOutIcon, ExternalLink
 } from 'lucide-react';
 import { LogoutModal } from '../../components/modals/LogoutModal';
+import { assessmentService } from '../../services/assessment.service';
 
 export function RezulterDashboard() {
   const navigate = useNavigate();
+  const [loading, setLoading] = useState(true);
+  const [copiedCode, setCopiedCode] = useState(false);
+  const [dashboard, setDashboard] = useState<{
+    totalAssessments: number;
+    activeCandidates: number;
+    totalSubmissions: number;
+    activeExaminations: Array<{
+      _id: string;
+      title: string;
+      status: string;
+      durationInMinutes: number;
+      inviteToken: string;
+      attendeesCount: number;
+    }>;
+    upcomingAssessments: Array<{
+      _id: string;
+      title: string;
+      scheduledStartTime: string;
+      durationInMinutes: number;
+      inviteToken: string;
+    }>;
+    recentPerformance: Array<{
+      label: string;
+      avgScore: number;
+      submissions: number;
+    }>;
+  }>({
+    totalAssessments: 0,
+    activeCandidates: 0,
+    totalSubmissions: 0,
+    activeExaminations: [],
+    upcomingAssessments: [],
+    recentPerformance: [],
+  });
 
-  const activeExaminations = [
-    {
-      id: 1,
-      name: 'Calculus 201 - Midterm',
-      status: 'Active',
-      timeRemaining: '45m 20s'
-    },
-    {
-      id: 2,
-      name: 'Physics 101 - Lab Final',
-      status: 'Paused',
-      timeRemaining: '--:--'
+  useEffect(() => {
+    const loadDashboard = async () => {
+      try {
+        setLoading(true);
+        const res = await assessmentService.getRezulterDashboard();
+        if (res.success && res.data) {
+          setDashboard(res.data);
+        }
+      } catch (err) {
+        console.error('Failed to load rezulter dashboard:', err);
+      } finally {
+        setLoading(false);
+      }
+    };
+    loadDashboard();
+  }, []);
+
+  const handleCopyLatestCode = () => {
+    const latest = dashboard.activeExaminations[0];
+    if (!latest?.inviteToken) {
+      navigate('/assessments/create');
+      return;
     }
-  ];
+    navigator.clipboard.writeText(latest.inviteToken);
+    setCopiedCode(true);
+    setTimeout(() => setCopiedCode(false), 2000);
+  };
+
+  const maxScore = Math.max(1, ...dashboard.recentPerformance.map((p) => p.avgScore));
 
   return (
     <div className="flex flex-col gap-8 w-full max-w-[1400px] mx-auto h-full overflow-y-auto pr-6 custom-scrollbar pb-8">
@@ -41,7 +91,6 @@ export function RezulterDashboard() {
         <div className="flex items-center gap-6">
           <button className="text-white/60 hover:text-white transition-colors relative">
             <Bell className="w-5 h-5" />
-            <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-[#00EBD5] rounded-full border-2 border-[#0A0D14]"></span>
           </button>
 
           <button onClick={() => navigate('/assessments/create')} className="bg-[#00EBD5] text-black px-6 py-2.5 rounded-[40px] font-bold text-[14px] flex items-center gap-2 hover:brightness-110 transition-all shadow-[0_0_15px_rgba(0,235,213,0.3)]">
@@ -66,13 +115,13 @@ export function RezulterDashboard() {
               </div>
               <h3 className="text-white/50 text-sm font-medium mb-4">Total Assessments</h3>
               <div className="flex items-end gap-4">
-                <span className="text-[42px] text-white font-bold leading-none">124</span>
-                <div className="flex items-center gap-1 bg-[#00FF87]/10 text-[#00FF87] px-2 py-1 rounded-full text-[11px] font-bold mb-1 border border-[#00FF87]/20">
-                  <TrendingUp className="w-3 h-3" />
-                  12%
-                </div>
+                <span className="text-[42px] text-white font-bold leading-none">
+                  {loading ? '...' : dashboard.totalAssessments}
+                </span>
+                <span className="text-xs text-[#00EBD5] font-bold mb-1">
+                  {dashboard.activeExaminations.length} active
+                </span>
               </div>
-              {/* progress bar underline */}
               <div className="mt-6 w-full h-1 bg-white/5 rounded-full overflow-hidden">
                 <div className="h-full bg-gradient-to-r from-[#00EBD5] to-[#0072FF] w-[70%] rounded-full shadow-[0_0_10px_rgba(0,235,213,0.5)]" />
               </div>
@@ -83,17 +132,17 @@ export function RezulterDashboard() {
               <div className="absolute top-6 right-6 text-white/5 pointer-events-none">
                 <Users className="w-16 h-16" strokeWidth={1} />
               </div>
-              <h3 className="text-white/50 text-sm font-medium mb-4">Active Candidates</h3>
+              <h3 className="text-white/50 text-sm font-medium mb-4">Workspace Candidates</h3>
               <div className="flex items-end gap-4">
-                <span className="text-[42px] text-white font-bold leading-none">1,850</span>
-                <div className="flex items-center gap-1 bg-[#00FF87]/10 text-[#00FF87] px-2 py-1 rounded-full text-[11px] font-bold mb-1 border border-[#00FF87]/20">
-                  <TrendingUp className="w-3 h-3" />
-                  5%
-                </div>
+                <span className="text-[42px] text-white font-bold leading-none">
+                  {loading ? '...' : dashboard.activeCandidates}
+                </span>
+                <span className="text-xs text-white/50 font-semibold mb-1">
+                  {dashboard.totalSubmissions} submissions
+                </span>
               </div>
-              {/* progress bar underline */}
               <div className="mt-6 w-full h-1 bg-white/5 rounded-full overflow-hidden">
-                <div className="h-full bg-gradient-to-r from-[#0072FF] to-[#00EBD5] w-[45%] rounded-full shadow-[0_0_10px_rgba(0,114,255,0.5)]" />
+                <div className="h-full bg-gradient-to-r from-[#0072FF] to-[#00EBD5] w-[55%] rounded-full shadow-[0_0_10px_rgba(0,114,255,0.5)]" />
               </div>
             </div>
           </div>
@@ -103,27 +152,35 @@ export function RezulterDashboard() {
             <div className="flex items-center justify-between mb-8">
               <div>
                 <h2 className="text-[17px] font-bold text-white mb-1 tracking-wide">Recent Performance</h2>
-                <p className="text-white/40 text-[13px] font-medium tracking-wide">Candidate scoring trends over the last 30 days</p>
+                <p className="text-white/40 text-[13px] font-medium tracking-wide">Average candidate scores across your recent assessments</p>
               </div>
-              <button className="bg-white/5 hover:bg-white/10 border border-white/10 px-4 py-2 rounded-[14px] text-white/70 text-[12px] font-bold transition-colors tracking-wide">
-                Last 30 Days
-              </button>
             </div>
 
-            <div className="h-[240px] w-full border border-white/5 rounded-[20px] relative flex items-end justify-between px-6 pt-4 overflow-hidden group">
-              {/* Grid background dotted */}
+            <div className="h-[240px] w-full border border-white/5 rounded-[20px] relative flex items-end justify-around px-6 pt-6 pb-8 overflow-hidden">
               <div className="absolute inset-0 opacity-20 pointer-events-none" style={{ backgroundImage: 'radial-gradient(circle at 2px 2px, rgba(255,255,255,0.3) 1px, transparent 0)', backgroundSize: '32px 32px', backgroundPosition: 'center bottom' }}></div>
 
-              {/* Central label */}
-              <div className="absolute inset-0 flex items-center justify-center text-[#00EBD5]/30 text-sm font-medium pointer-events-none z-20">
-                Interactive Chart Visualization Area
-              </div>
-
-              {/* Simulated CSS bars */}
-              {[30, 45, 80, 50, 40, 60, 90].map((h, i) => (
-                <div key={i} className="w-[12%] rounded-t-sm bg-gradient-to-t from-[#0072FF]/20 via-[#00EBD5]/40 to-[#00EBD5]/80 relative z-10 hover:brightness-125 transition-all cursor-pointer shadow-[0_0_15px_rgba(0,235,213,0.1)]" style={{ height: `${h}%` }}>
+              {dashboard.recentPerformance.length === 0 ? (
+                <div className="m-auto text-white/40 text-sm font-medium">
+                  No assessment submissions yet.
                 </div>
-              ))}
+              ) : (
+                dashboard.recentPerformance.map((item, i) => {
+                  const pct = Math.max(8, Math.round((item.avgScore / maxScore) * 100));
+                  return (
+                    <div key={i} className="flex flex-col items-center justify-end h-full w-[11%] z-10 group">
+                      <span className="text-[11px] font-bold text-[#00EBD5] mb-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                        {item.avgScore} pts
+                      </span>
+                      <div
+                        className="w-full rounded-t-md bg-gradient-to-t from-[#0072FF]/20 via-[#00EBD5]/40 to-[#00EBD5]/80 hover:brightness-125 transition-all cursor-pointer shadow-[0_0_15px_rgba(0,235,213,0.1)]"
+                        style={{ height: `${pct}%` }}
+                        title={`${item.label}: ${item.avgScore} avg pts (${item.submissions} submissions)`}
+                      />
+                      <span className="text-[10px] text-white/40 mt-2 truncate max-w-full">{item.label}</span>
+                    </div>
+                  );
+                })
+              )}
             </div>
           </div>
 
@@ -131,7 +188,9 @@ export function RezulterDashboard() {
           <div className="bg-[#12181C] border border-white/5 rounded-3xl p-6">
             <div className="flex items-center justify-between mb-6">
               <h2 className="text-[17px] font-bold text-white tracking-wide">Active Examinations</h2>
-              <button className="text-[#00EBD5] text-[13px] font-bold hover:underline underline-offset-4 tracking-wide">View All</button>
+              <button onClick={() => navigate('/assessments')} className="text-[#00EBD5] text-[13px] font-bold hover:underline underline-offset-4 tracking-wide">
+                View All
+              </button>
             </div>
 
             <div className="w-full overflow-x-auto">
@@ -140,34 +199,44 @@ export function RezulterDashboard() {
                   <tr className="border-b border-white/10">
                     <th className="pb-4 text-[11px] font-bold text-white/40 tracking-widest uppercase">Assessment Name</th>
                     <th className="pb-4 text-[11px] font-bold text-white/40 tracking-widest uppercase">Status</th>
-                    <th className="pb-4 text-[11px] font-bold text-white/40 tracking-widest uppercase">Time Remaining</th>
+                    <th className="pb-4 text-[11px] font-bold text-white/40 tracking-widest uppercase">Submissions</th>
                     <th className="pb-4 text-[11px] font-bold text-white/40 tracking-widest uppercase text-center">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/5">
-                  {activeExaminations.map((exam) => (
-                    <tr key={exam.id} className="hover:bg-white/[0.02] transition-colors group">
-                      <td className="py-5">
-                        <div className="text-[14px] font-bold text-white/90 group-hover:text-white transition-colors">{exam.name}</div>
-                      </td>
-                      <td className="py-5">
-                        <span className={`inline-flex items-center px-4 py-1.5 rounded-full text-[11px] font-bold border tracking-wide uppercase ${exam.status === 'Active'
-                          ? 'bg-[#00FF87]/10 text-[#00FF87] border-[#00FF87]/20'
-                          : 'bg-[#FF9500]/10 text-[#FF9500] border-[#FF9500]/20'
-                          }`}>
-                          {exam.status}
-                        </span>
-                      </td>
-                      <td className="py-5">
-                        <div className="text-[14px] font-medium text-white/60 group-hover:text-white/80 transition-colors">{exam.timeRemaining}</div>
-                      </td>
-                      <td className="py-5 text-center">
-                        <button className="text-white/30 hover:text-white transition-colors">
-                          <MoreVertical className="w-5 h-5 inline-block" />
-                        </button>
+                  {dashboard.activeExaminations.length === 0 ? (
+                    <tr>
+                      <td colSpan={4} className="py-8 text-center text-white/40 text-sm">
+                        No active examinations right now.
                       </td>
                     </tr>
-                  ))}
+                  ) : (
+                    dashboard.activeExaminations.map((exam) => (
+                      <tr key={exam._id} className="hover:bg-white/[0.02] transition-colors group">
+                        <td className="py-5">
+                          <div className="text-[14px] font-bold text-white/90 group-hover:text-white transition-colors">{exam.title}</div>
+                          <div className="text-[11px] text-white/40">Code: {exam.inviteToken} • {exam.durationInMinutes}m</div>
+                        </td>
+                        <td className="py-5">
+                          <span className="inline-flex items-center px-4 py-1.5 rounded-full text-[11px] font-bold border tracking-wide uppercase bg-[#00FF87]/10 text-[#00FF87] border-[#00FF87]/20">
+                            {exam.status}
+                          </span>
+                        </td>
+                        <td className="py-5">
+                          <div className="text-[14px] font-medium text-white/60">{exam.attendeesCount} candidates</div>
+                        </td>
+                        <td className="py-5 text-center">
+                          <button
+                            onClick={() => navigate(`/assessments/${exam._id}`)}
+                            className="text-white/40 hover:text-[#00EBD5] transition-colors"
+                            title="View details"
+                          >
+                            <ExternalLink className="w-4 h-4 inline-block" />
+                          </button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>
@@ -179,7 +248,6 @@ export function RezulterDashboard() {
 
           {/* Quick Actions */}
           <div className="bg-[#12181C] border border-white/5 rounded-3xl p-6 relative overflow-hidden">
-            {/* subtle glow */}
             <div className="absolute -top-10 -right-10 w-[200px] h-[200px] bg-[#00EBD5]/10 blur-[60px] rounded-full pointer-events-none z-0"></div>
 
             <div className="flex flex-col gap-6 relative z-10">
@@ -202,12 +270,15 @@ export function RezulterDashboard() {
                   <ChevronRight className="w-5 h-5" />
                 </button>
 
-                <button className="w-full bg-transparent hover:bg-white/5 border border-white/10 transition-colors text-white rounded-2xl py-3.5 px-5 flex items-center justify-between font-bold text-[14px] group">
+                <button
+                  onClick={handleCopyLatestCode}
+                  className="w-full bg-transparent hover:bg-white/5 border border-white/10 transition-colors text-white rounded-2xl py-3.5 px-5 flex items-center justify-between font-bold text-[14px] group"
+                >
                   <div className="flex items-center gap-3 text-white/70 group-hover:text-white transition-colors">
                     <LinkIcon className="w-5 h-5" />
-                    Copy Invitation Link
+                    {copiedCode ? 'Invite Code Copied!' : 'Copy Latest Invite Code'}
                   </div>
-                  <Copy className="w-4 h-4 text-white/40 group-hover:text-white transition-colors" />
+                  {copiedCode ? <Check className="w-4 h-4 text-[#00EBD5]" /> : <Copy className="w-4 h-4 text-white/40 group-hover:text-white transition-colors" />}
                 </button>
               </div>
             </div>
@@ -218,29 +289,40 @@ export function RezulterDashboard() {
             <h2 className="text-[17px] font-bold text-white mb-6 tracking-wide">Upcoming</h2>
 
             <div className="flex flex-col gap-5">
-              {/* Item 1 */}
-              <div className="flex gap-4 items-center group cursor-pointer">
-                <div className="w-[56px] h-[56px] rounded-[16px] bg-[#00EBD5] flex flex-col items-center justify-center shrink-0 shadow-[0_0_20px_rgba(0,235,213,0.2)] group-hover:scale-105 transition-transform">
-                  <span className="text-[10px] font-bold text-black leading-none mb-1 tracking-wider">OCT</span>
-                  <span className="text-[20px] font-extrabold text-black leading-none">24</span>
-                </div>
-                <div className="flex flex-col justify-center">
-                  <h4 className="text-[15px] font-bold text-white group-hover:text-[#00EBD5] transition-colors tracking-wide">Literature Final</h4>
-                  <p className="text-[13px] text-white/40 font-medium tracking-wide mt-0.5">09:00 AM - Hall A</p>
-                </div>
-              </div>
-
-              {/* Item 2 */}
-              <div className="flex gap-4 items-center group cursor-pointer">
-                <div className="w-[56px] h-[56px] rounded-[16px] bg-white/5 flex flex-col items-center justify-center shrink-0 border border-white/10 group-hover:bg-white/10 transition-colors">
-                  <span className="text-[10px] font-bold text-white/40 leading-none mb-1 tracking-wider">OCT</span>
-                  <span className="text-[20px] font-extrabold text-white/80 leading-none">25</span>
-                </div>
-                <div className="flex flex-col justify-center">
-                  <h4 className="text-[15px] font-bold text-white group-hover:text-white/80 transition-colors tracking-wide">Biology Entrance</h4>
-                  <p className="text-[13px] text-white/40 font-medium tracking-wide mt-0.5">11:30 AM - Online</p>
-                </div>
-              </div>
+              {dashboard.upcomingAssessments.length === 0 ? (
+                <p className="text-white/40 text-sm">No upcoming scheduled assessments.</p>
+              ) : (
+                dashboard.upcomingAssessments.map((item, idx) => {
+                  const dateObj = new Date(item.scheduledStartTime);
+                  const month = dateObj.toLocaleString('en-US', { month: 'short' }).toUpperCase();
+                  const day = dateObj.getDate();
+                  const time = dateObj.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                  return (
+                    <div
+                      key={item._id}
+                      onClick={() => navigate(`/assessments/${item._id}`)}
+                      className="flex gap-4 items-center group cursor-pointer"
+                    >
+                      <div className={`w-[56px] h-[56px] rounded-[16px] flex flex-col items-center justify-center shrink-0 ${
+                        idx === 0
+                          ? 'bg-[#00EBD5] text-black shadow-[0_0_20px_rgba(0,235,213,0.2)]'
+                          : 'bg-white/5 text-white/80 border border-white/10'
+                      }`}>
+                        <span className="text-[10px] font-bold leading-none mb-1 tracking-wider opacity-75">{month}</span>
+                        <span className="text-[20px] font-extrabold leading-none">{day}</span>
+                      </div>
+                      <div className="flex flex-col justify-center">
+                        <h4 className="text-[15px] font-bold text-white group-hover:text-[#00EBD5] transition-colors tracking-wide">
+                          {item.title}
+                        </h4>
+                        <p className="text-[13px] text-white/40 font-medium tracking-wide mt-0.5">
+                          {time} • {item.durationInMinutes}m
+                        </p>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
             </div>
           </div>
 

@@ -121,6 +121,10 @@ export interface AssessmentResultBreakdown {
 
 export const assessmentService = {
   // Rezulter / Admin APIs
+  getRezulterDashboard: async () => {
+    const response = await api.get('/assessments/rezulter/dashboard');
+    return response.data;
+  },
   createAssessment: async (data: CreateAssessmentDTO) => {
     const response = await api.post('/assessments', data);
     return response.data;

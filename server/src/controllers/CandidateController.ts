@@ -85,4 +85,18 @@ export class CandidateController {
       next(error);
     }
   };
+
+  getMyRezulters = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const user = (req as any).user;
+      if (!user || !user.id) {
+        sendResponse(res, StatusCode.UNAUTHORIZED, false, null, 'Unauthorized');
+        return;
+      }
+      const rezulters = await (this.#candidateService as any).getMyRezulters(user.id);
+      sendResponse(res, StatusCode.OK, true, rezulters);
+    } catch (error: unknown) {
+      next(error);
+    }
+  };
 }

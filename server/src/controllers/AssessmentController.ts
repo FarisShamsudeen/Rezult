@@ -93,6 +93,20 @@ export class AssessmentController {
     }
   }
 
+  async getRezulterDashboard(req: Request, res: Response) {
+    try {
+      const user = (req as any).user;
+      if (!user || !user.id) {
+        return sendResponse(res, StatusCode.UNAUTHORIZED, false, null, 'Unauthorized');
+      }
+
+      const stats = await this.assessmentService.getRezulterDashboardStats(user.id);
+      return sendResponse(res, StatusCode.OK, true, stats);
+    } catch (error: unknown) {
+      return handleControllerError(res, error, 'Failed to load dashboard stats');
+    }
+  }
+
   async getAll(req: Request, res: Response) {
     try {
       const user = (req as any).user;
