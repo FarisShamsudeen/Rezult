@@ -86,7 +86,8 @@ export function AssessmentResult() {
   const isPending = result.status === 'PENDING';
 
   return (
-    <div className="w-full max-w-5xl mx-auto flex flex-col h-full overflow-y-auto pr-4 pb-12 custom-scrollbar">
+    <div className="w-full h-full overflow-y-auto pr-4 pb-12 custom-scrollbar">
+      <div className="w-full max-w-5xl mx-auto flex flex-col">
       {/* Top Navigation */}
       <button
         onClick={() => navigate('/assessments')}
@@ -284,6 +285,7 @@ export function AssessmentResult() {
             </div>
           );
         })}
+      </div>
       </div>
     </div>
   );
