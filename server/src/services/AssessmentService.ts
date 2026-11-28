@@ -2,6 +2,7 @@ import { IAssessmentRepository, IQuestionRepository } from '../interfaces/reposi
 import { UserResponseRepository } from '../repositories/UserResponseRepository';
 import { AssessmentResultRepository } from '../repositories/AssessmentResultRepository';
 import { RezulterRepository } from '../repositories/RezulterRepository';
+import { NotificationService } from './NotificationService';
 import { CreateAssessmentDTO, UpdateAssessmentDTO, GradeSubmissionDTO, AssessmentStatus } from '../dtos/assessment.dto';
 import { SubmitAssessmentDTO } from '../dtos/submitAssessment.dto';
 import { IAssessment } from '../models/Assessment';
@@ -17,7 +18,8 @@ export class AssessmentService {
     private questionRepository: IQuestionRepository,
     private userResponseRepository: UserResponseRepository = new UserResponseRepository(),
     private assessmentResultRepository: AssessmentResultRepository = new AssessmentResultRepository(),
-    private rezulterRepository: RezulterRepository = new RezulterRepository()
+    private rezulterRepository: RezulterRepository = new RezulterRepository(),
+    private notificationService: NotificationService = new NotificationService()
   ) {}
 
   async createAssessment(rezulterId: string, data: CreateAssessmentDTO): Promise<IAssessment> {
@@ -408,6 +410,16 @@ export class AssessmentService {
     result.status = newStatus;
     await result.save();
 
+    await this.notificationService.createNotification({
+      recipientId: candidateUserId,
+      recipientType: 'CANDIDATE',
+      title: 'Assessment Graded',
+      message: `Your submission for "${assessment.title}" has been graded (${newStatus}: ${totalScore}/${totalPossibleMarks}).`,
+      type: 'RESULT_RELEASED',
+      relatedType: 'EXAM',
+      relatedId: assessmentId,
+    }).catch(() => {});
+
     return {
       score: totalScore,
       totalPossibleMarks,
@@ -724,6 +736,15 @@ export class AssessmentService {
         assessment.rezulterId,
         new Types.ObjectId(userId)
       );
+      await this.notificationService.createNotification({
+        recipientId: assessment.rezulterId.toString(),
+        recipientType: 'REZULTER',
+        title: 'New Assessment Submission',
+        message: `A candidate submitted "${assessment.title}" (${status}).`,
+        type: 'EXAM_SUBMITTED',
+        relatedType: 'EXAM',
+        relatedId: assessmentId,
+      }).catch(() => {});
     }
 
     const isImmediateResult = assessment.isImmediateResult ?? true;

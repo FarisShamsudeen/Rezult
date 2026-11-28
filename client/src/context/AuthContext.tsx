@@ -2,6 +2,7 @@ import { createContext, useContext, useState, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import { BlockedModal } from '../components/modals/BlockedModal';
 import { api } from '../services/api';
+import { disconnectSocket, getSocket } from '../services/socket';
 
 interface User {
   id: string;
@@ -92,6 +93,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setToken(newToken);
     localStorage.setItem('token', newToken);
     localStorage.setItem('user', JSON.stringify(userData));
+    getSocket(newToken);
   };
 
   const updateUser = (userData: Partial<User>) => {
@@ -108,6 +110,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setToken(null);
     localStorage.removeItem('token');
     localStorage.removeItem('user');
+    disconnectSocket();
   };
 
   const handleBlockedConfirm = () => {

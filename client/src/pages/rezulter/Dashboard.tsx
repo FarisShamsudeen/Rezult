@@ -2,11 +2,12 @@ import { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import {
-  Bell, LayoutDashboard, FileText,
+  LayoutDashboard, FileText,
   ClipboardList, Users, Zap, PlusCircle,
-  ChevronRight, Link as LinkIcon, Copy, Check, Plus, HelpCircle, LogOutIcon, ExternalLink
+  ChevronRight, Link as LinkIcon, Copy, Check, Plus, HelpCircle, LogOutIcon, ExternalLink, MessageSquare
 } from 'lucide-react';
 import { LogoutModal } from '../../components/modals/LogoutModal';
+import { NotificationBell } from '../../components/common/NotificationBell';
 import { assessmentService } from '../../services/assessment.service';
 
 export function RezulterDashboard() {
@@ -89,9 +90,7 @@ export function RezulterDashboard() {
         </div>
 
         <div className="flex items-center gap-6">
-          <button className="text-white/60 hover:text-white transition-colors relative">
-            <Bell className="w-5 h-5" />
-          </button>
+          <NotificationBell />
 
           <button onClick={() => navigate('/assessments/create')} className="bg-[#00EBD5] text-black px-6 py-2.5 rounded-[40px] font-bold text-[14px] flex items-center gap-2 hover:brightness-110 transition-all shadow-[0_0_15px_rgba(0,235,213,0.3)]">
             <Plus className="w-4 h-4" />
@@ -344,6 +343,7 @@ export function RezulterLayout() {
     { name: 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
     { name: 'Assessments', path: '/assessments', icon: FileText },
     { name: 'Candidates', path: '/candidates', icon: Users },
+    { name: 'Messages', path: '/chat', icon: MessageSquare },
   ];
 
   const handleLogout = () => {

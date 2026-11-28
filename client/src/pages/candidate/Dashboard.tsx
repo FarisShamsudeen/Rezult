@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
-import { Bell, Calculator, Check, AlertCircle, LayoutDashboard, FileText, Building2, Calendar, MessageSquareWarning, User, LogOut, ArrowRight, Play } from 'lucide-react';
+import { Calculator, Check, AlertCircle, LayoutDashboard, FileText, Building2, Calendar, MessageSquareWarning, MessageSquare, User, LogOut, ArrowRight, Play } from 'lucide-react';
 import { LogoutModal } from '../../components/modals/LogoutModal';
+import { NotificationBell } from '../../components/common/NotificationBell';
 import { assessmentService, type CandidateAssessmentItem } from '../../services/assessment.service';
 
 export function CandidateDashboard() {
@@ -61,10 +62,7 @@ export function CandidateDashboard() {
         </div>
 
         <div className="flex items-center gap-6">
-          <button className="text-white hover:text-[#00EBD5] transition-colors relative mt-1">
-            <Bell className="w-5 h-5" />
-            <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-white rounded-full border-2 border-[#050505]"></span>
-          </button>
+          <NotificationBell />
 
           <form onSubmit={handleJoin} className="flex flex-col items-end">
             <div className="flex items-center gap-3 bg-[#0A0D14] border border-white/5 rounded-full px-5 py-1.5 focus-within:border-[#00EBD5]/40 transition-all">
@@ -270,6 +268,7 @@ export function CandidateLayout() {
     { to: '/assessments', label: 'My Exams', icon: FileText },
     { to: '/rezulters', label: 'Rezulters', icon: Building2 },
     { to: '/calendar', label: 'Calendar', icon: Calendar },
+    { to: '/chat', label: 'Messages', icon: MessageSquare },
     { to: '/concerns', label: 'Concerns', icon: MessageSquareWarning },
     { to: '/profile', label: 'Profile', icon: User },
   ];
