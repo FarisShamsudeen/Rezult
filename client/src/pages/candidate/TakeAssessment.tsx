@@ -43,14 +43,30 @@ export function TakeAssessment() {
         }
 
         setData(res.data);
-        const totalSeconds = (res.data.assessment.durationInMinutes || 30) * 60;
+        const totalSeconds =
+          typeof res.data.remainingSeconds === 'number'
+            ? res.data.remainingSeconds
+            : (res.data.assessment.durationInMinutes || 30) * 60;
         setTimeLeft(totalSeconds);
 
-        // Pre-initialize answer state
+        // Pre-initialize answer state and restore any saved draft
         const initialAnswers: Record<string, { mcq: string[]; oneWord: string; descriptive: string }> = {};
         res.data.questions.forEach((q) => {
           initialAnswers[q._id] = { mcq: [], oneWord: '', descriptive: '' };
         });
+        try {
+          const savedDraft = localStorage.getItem(`exam_draft_${id}`);
+          if (savedDraft) {
+            const parsed = JSON.parse(savedDraft);
+            Object.keys(initialAnswers).forEach((qId) => {
+              if (parsed[qId]) {
+                initialAnswers[qId] = { ...initialAnswers[qId], ...parsed[qId] };
+              }
+            });
+          }
+        } catch {
+          // Ignore malformed draft
+        }
         setAnswers(initialAnswers);
       } catch (err: any) {
         setError(err.response?.data?.error || err.response?.data?.message || err.message || 'Failed to load assessment');
@@ -79,6 +95,16 @@ export function TakeAssessment() {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
   }, []);
+
+  // Persist in-progress answers so a page refresh does not lose work
+  useEffect(() => {
+    if (!id || loading || !data) return;
+    try {
+      localStorage.setItem(`exam_draft_${id}`, JSON.stringify(answers));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [answers, id, loading, data]);
 
   // Timer Countdown
   useEffect(() => {
@@ -166,8 +192,10 @@ export function TakeAssessment() {
       await assessmentService.submitAssessment(id, {
         answers: payloadAnswers,
         timeSpentSeconds: (data.assessment.durationInMinutes * 60) - timeLeft,
+        tabSwitches,
       });
 
+      localStorage.removeItem(`exam_draft_${id}`);
       navigate(`/assessments/${id}/result`, { replace: true });
     } catch (err: any) {
       alert(err.response?.data?.error || err.response?.data?.message || 'Failed to submit assessment. Please try again.');

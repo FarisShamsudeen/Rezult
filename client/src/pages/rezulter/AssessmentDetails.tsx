@@ -1,10 +1,10 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { 
-  ArrowLeft, Clock, Users, Award, CheckCircle, 
-  Trash2, Copy, Check, FileText
+import {
+  ArrowLeft, Clock, Users, Award, CheckCircle,
+  Trash2, Copy, Check, FileText, Edit2, Eye, X
 } from 'lucide-react';
-import { assessmentService } from '../../services/assessment.service';
+import { assessmentService, type AssessmentStatus } from '../../services/assessment.service';
 
 export function RezulterAssessmentDetails() {
   const { id } = useParams<{ id: string }>();
@@ -15,6 +15,13 @@ export function RezulterAssessmentDetails() {
   const [error, setError] = useState<string | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [updatingStatus, setUpdatingStatus] = useState(false);
+
+  // Submission review & manual grading modal state
+  const [reviewLoading, setReviewLoading] = useState(false);
+  const [submissionDetails, setSubmissionDetails] = useState<any>(null);
+  const [gradeInputs, setGradeInputs] = useState<Record<string, { earnedMarks: number; feedback: string }>>({});
+  const [savingGrades, setSavingGrades] = useState(false);
 
   useEffect(() => {
     if (!id) return;
@@ -40,6 +47,19 @@ export function RezulterAssessmentDetails() {
     setTimeout(() => setCopiedCode(false), 2000);
   };
 
+  const handleStatusChange = async (newStatus: AssessmentStatus) => {
+    if (!id) return;
+    try {
+      setUpdatingStatus(true);
+      await assessmentService.updateAssessmentStatus(id, newStatus);
+      await loadDetails();
+    } catch (err: any) {
+      alert(err.response?.data?.error || 'Failed to update status');
+    } finally {
+      setUpdatingStatus(false);
+    }
+  };
+
   const handleDelete = async () => {
     const confirm = window.confirm('Are you sure you want to permanently delete this assessment and its candidate responses?');
     if (!confirm || !id) return;
@@ -51,6 +71,47 @@ export function RezulterAssessmentDetails() {
     } catch (err: any) {
       alert(err.response?.data?.error || err.response?.data?.message || 'Failed to delete assessment');
       setIsDeleting(false);
+    }
+  };
+
+  const openSubmissionReview = async (candidateUserId: string) => {
+    if (!id || !candidateUserId) return;
+    try {
+      setReviewLoading(true);
+      const res = await assessmentService.getSubmissionDetails(id, candidateUserId);
+      const details = res.data;
+      setSubmissionDetails(details);
+      const initial: Record<string, { earnedMarks: number; feedback: string }> = {};
+      (details.answers || []).forEach((a: any) => {
+        initial[a.questionId] = {
+          earnedMarks: a.earnedMarks ?? 0,
+          feedback: a.feedback || '',
+        };
+      });
+      setGradeInputs(initial);
+    } catch (err: any) {
+      alert(err.response?.data?.error || 'Failed to load submission');
+    } finally {
+      setReviewLoading(false);
+    }
+  };
+
+  const handleSaveGrades = async () => {
+    if (!id || !submissionDetails) return;
+    try {
+      setSavingGrades(true);
+      const grades = Object.entries(gradeInputs).map(([questionId, val]) => ({
+        questionId,
+        earnedMarks: Number(val.earnedMarks) || 0,
+        feedback: val.feedback,
+      }));
+      await assessmentService.gradeSubmission(id, submissionDetails.candidate.id, grades);
+      setSubmissionDetails(null);
+      await loadDetails();
+    } catch (err: any) {
+      alert(err.response?.data?.error || 'Failed to save grades');
+    } finally {
+      setSavingGrades(false);
     }
   };
 
@@ -83,7 +144,7 @@ export function RezulterAssessmentDetails() {
   return (
     <div className="flex flex-col gap-8 w-full max-w-[1400px] mx-auto h-full overflow-y-auto pr-4 custom-scrollbar pb-12">
       {/* Top Navigation */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <button
           onClick={() => navigate('/assessments')}
           className="flex items-center gap-2 text-white/60 hover:text-white font-medium text-sm transition-colors"
@@ -91,7 +152,27 @@ export function RezulterAssessmentDetails() {
           <ArrowLeft className="w-4 h-4" /> Back to Assessments
         </button>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <select
+            value={assessment.status}
+            disabled={updatingStatus}
+            onChange={(e) => handleStatusChange(e.target.value as AssessmentStatus)}
+            className="px-3 py-2 rounded-xl bg-[#1A2328] text-white text-xs font-bold border border-white/10 focus:outline-none focus:border-[#00EBD5]"
+          >
+            <option value="active">Active</option>
+            <option value="scheduled">Scheduled</option>
+            <option value="draft">Draft</option>
+            <option value="completed">Completed</option>
+          </select>
+
+          <button
+            onClick={() => navigate(`/assessments/${id}/edit`)}
+            className="flex items-center gap-2 px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-white text-xs font-bold transition-all border border-white/5"
+          >
+            <Edit2 className="w-3.5 h-3.5 text-[#00EBD5]" />
+            Edit Exam
+          </button>
+
           <button
             onClick={handleCopyCode}
             className="flex items-center gap-2 px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-white text-xs font-bold transition-all border border-white/5"
@@ -117,7 +198,11 @@ export function RezulterAssessmentDetails() {
           <div>
             <div className="flex items-center gap-2 mb-2">
               <span className={`px-3 py-1 rounded-full text-xs font-extrabold uppercase ${
-                assessment.status === 'active' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-amber-500/20 text-amber-400'
+                assessment.status === 'active'
+                  ? 'bg-emerald-500/20 text-emerald-400'
+                  : assessment.status === 'completed'
+                    ? 'bg-white/10 text-white/60'
+                    : 'bg-amber-500/20 text-amber-400'
               }`}>
                 {assessment.status}
               </span>
@@ -140,7 +225,7 @@ export function RezulterAssessmentDetails() {
             <div className="w-px h-8 bg-white/10" />
             <div className="flex flex-col items-center">
               <span className="text-white/40 text-[10px] font-bold uppercase tracking-widest mb-1">Pass Mark</span>
-              <span className="text-[#00EBD5] text-xl font-bold">40%</span>
+              <span className="text-[#00EBD5] text-xl font-bold">{assessment.passingThreshold ?? 40}%</span>
             </div>
           </div>
         </div>
@@ -201,7 +286,8 @@ export function RezulterAssessmentDetails() {
                     <th className="pb-3 px-3">Candidate</th>
                     <th className="pb-3 px-3">Score</th>
                     <th className="pb-3 px-3">Status</th>
-                    <th className="pb-3 px-3 text-right">Submitted</th>
+                    <th className="pb-3 px-3">Submitted</th>
+                    <th className="pb-3 px-3 text-right">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/5">
@@ -220,13 +306,25 @@ export function RezulterAssessmentDetails() {
                         <span className={`px-2.5 py-1 rounded-full text-xs font-bold ${
                           r.status === 'PASSED'
                             ? 'bg-emerald-500/20 text-emerald-400'
-                            : 'bg-red-500/20 text-red-400'
+                            : r.status === 'PENDING'
+                              ? 'bg-amber-500/20 text-amber-400'
+                              : 'bg-red-500/20 text-red-400'
                         }`}>
                           {r.status}
                         </span>
                       </td>
-                      <td className="py-3 px-3 text-right text-xs text-white/50">
+                      <td className="py-3 px-3 text-xs text-white/50">
                         {new Date(r.submittedAt).toLocaleDateString()}
+                      </td>
+                      <td className="py-3 px-3 text-right">
+                        <button
+                          onClick={() => openSubmissionReview(r.userId)}
+                          disabled={reviewLoading}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#00EBD5]/10 hover:bg-[#00EBD5]/20 text-[#00EBD5] text-xs font-bold transition-colors"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          {r.status === 'PENDING' ? 'Grade' : 'Review'}
+                        </button>
                       </td>
                     </tr>
                   ))}
@@ -255,6 +353,117 @@ export function RezulterAssessmentDetails() {
           </div>
         </div>
       </div>
+
+      {/* Submission Review & Manual Grading Modal */}
+      {submissionDetails && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-[#12181C] border border-white/10 rounded-3xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-white/10">
+              <div>
+                <h2 className="text-lg font-bold text-white">{submissionDetails.candidate.name}</h2>
+                <p className="text-xs text-white/50">
+                  {submissionDetails.candidate.email} • Score: {submissionDetails.score}/{submissionDetails.totalPossibleMarks} ({submissionDetails.percentage}%) • Tab switches: {submissionDetails.tabSwitches}
+                </p>
+              </div>
+              <button
+                onClick={() => setSubmissionDetails(null)}
+                className="w-8 h-8 rounded-lg bg-white/5 hover:bg-white/10 flex items-center justify-center text-white/70"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-6 flex flex-col gap-5 custom-scrollbar">
+              {(submissionDetails.answers || []).map((ans: any, idx: number) => (
+                <div key={ans.questionId} className="bg-[#1A2328] border border-white/5 rounded-2xl p-5 flex flex-col gap-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold uppercase text-[#00EBD5]">
+                      Q{idx + 1} • {ans.questionType.replace('_', ' ')}
+                    </span>
+                    <span className="text-xs font-bold text-white/60">Max: {ans.maxMarks} pts</span>
+                  </div>
+
+                  <p className="text-white text-sm font-medium">{ans.questionText}</p>
+
+                  <div className="bg-[#12181C] rounded-xl p-3 border border-white/5 text-sm text-white/80">
+                    <span className="text-[11px] uppercase font-bold text-white/40 block mb-1">Candidate Answer</span>
+                    {ans.questionType === 'mcq' && (ans.userMCQAnswer?.length ? ans.userMCQAnswer.join(', ') : '(No selection)')}
+                    {ans.questionType === 'one_word' && (ans.userOneWordAnswer || '(No answer)')}
+                    {ans.questionType === 'descriptive' && (
+                      <p className="whitespace-pre-wrap">{ans.userDescriptiveAnswer || '(No response)'}</p>
+                    )}
+                  </div>
+
+                  {ans.referenceAnswer && (
+                    <div className="text-xs text-white/60">
+                      <span className="font-bold text-[#00EBD5]">Reference: </span>
+                      {ans.referenceAnswer}
+                    </div>
+                  )}
+
+                  <div className="flex flex-col sm:flex-row gap-3 pt-2 border-t border-white/5">
+                    <div className="w-full sm:w-36">
+                      <label className="block text-[10px] uppercase font-bold text-white/40 mb-1">
+                        Marks (0 - {ans.maxMarks})
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        max={ans.maxMarks}
+                        value={gradeInputs[ans.questionId]?.earnedMarks ?? 0}
+                        onChange={(e) =>
+                          setGradeInputs((prev) => ({
+                            ...prev,
+                            [ans.questionId]: {
+                              ...prev[ans.questionId],
+                              earnedMarks: Number(e.target.value),
+                            },
+                          }))
+                        }
+                        className="w-full bg-[#12181C] border border-white/10 rounded-lg px-3 py-2 text-white text-sm font-bold"
+                      />
+                    </div>
+                    <div className="flex-1">
+                      <label className="block text-[10px] uppercase font-bold text-white/40 mb-1">Feedback</label>
+                      <input
+                        type="text"
+                        value={gradeInputs[ans.questionId]?.feedback || ''}
+                        onChange={(e) =>
+                          setGradeInputs((prev) => ({
+                            ...prev,
+                            [ans.questionId]: {
+                              ...prev[ans.questionId],
+                              feedback: e.target.value,
+                            },
+                          }))
+                        }
+                        placeholder="Optional evaluator feedback..."
+                        className="w-full bg-[#12181C] border border-white/10 rounded-lg px-3 py-2 text-white text-sm"
+                      />
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="flex items-center justify-end gap-3 px-6 py-4 border-t border-white/10 bg-[#0E1317]">
+              <button
+                onClick={() => setSubmissionDetails(null)}
+                className="px-5 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-white/70 text-xs font-bold"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleSaveGrades}
+                disabled={savingGrades}
+                className="px-6 py-2.5 rounded-xl bg-[#00EBD5] hover:brightness-110 text-black text-xs font-bold disabled:opacity-50"
+              >
+                {savingGrades ? 'Saving...' : 'Save & Finalize Grade'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

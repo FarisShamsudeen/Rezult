@@ -2,7 +2,7 @@ import { IAssessmentRepository, IQuestionRepository } from '../interfaces/reposi
 import { UserResponseRepository } from '../repositories/UserResponseRepository';
 import { AssessmentResultRepository } from '../repositories/AssessmentResultRepository';
 import { RezulterRepository } from '../repositories/RezulterRepository';
-import { CreateAssessmentDTO } from '../dtos/assessment.dto';
+import { CreateAssessmentDTO, UpdateAssessmentDTO, GradeSubmissionDTO, AssessmentStatus } from '../dtos/assessment.dto';
 import { SubmitAssessmentDTO } from '../dtos/submitAssessment.dto';
 import { IAssessment } from '../models/Assessment';
 import { IQuestion } from '../models/Question';
@@ -29,13 +29,15 @@ export class AssessmentService {
       rezulterId: new Types.ObjectId(rezulterId) as any,
       inviteToken,
       durationInMinutes: data.durationInMinutes,
+      passingThreshold: data.passingThreshold ?? 40,
       scheduledStartTime: data.scheduledStartTime ? new Date(data.scheduledStartTime) : undefined,
       scheduledEndTime: data.scheduledEndTime ? new Date(data.scheduledEndTime) : undefined,
       isQuestionsInOrder: data.isQuestionsInOrder ?? false,
       isImmediateResult: data.isImmediateResult ?? true,
       isRestrictedOthers: data.isRestrictedOthers ?? true,
+      lockdownBrowser: data.lockdownBrowser ?? false,
       timezone: data.timezone || 'UTC',
-      status: 'active', // default active for candidate availability
+      status: data.status || 'active',
     };
 
     const newAssessment = await this.assessmentRepository.create(assessmentData);
@@ -77,7 +79,7 @@ export class AssessmentService {
     // Gather attendee counts for each assessment
     const assessmentIds = assessments.map((a: any) => a._id);
     const resultsCount = await (this.assessmentResultRepository as any).model.aggregate([
-      { $match: { assessmentId: { $in: assessmentIds } } },
+      { $match: { assessmentId: { $in: assessmentIds }, status: { $ne: 'IN_PROGRESS' } } },
       { $group: { _id: '$assessmentId', count: { $sum: 1 } } }
     ]);
     const attendeeCountMap = new Map(resultsCount.map((r: any) => [r._id.toString(), r.count]));
@@ -137,12 +139,206 @@ export class AssessmentService {
       },
       results: results.map(r => ({
         _id: r._id,
+        userId: (r.userId as any)?._id?.toString() || r.userId?.toString(),
         candidateName: (r.userId as any)?.name || 'Candidate',
         candidateEmail: (r.userId as any)?.email || '',
         score: r.score,
         status: r.status,
+        timeSpentSeconds: r.timeSpentSeconds ?? 0,
+        tabSwitches: r.tabSwitches ?? 0,
         submittedAt: r.submittedAt
       }))
+    };
+  }
+
+  async updateAssessment(assessmentId: string, rezulterId: string, data: UpdateAssessmentDTO) {
+    const assessment = await this.assessmentRepository.findById(assessmentId);
+    if (!assessment) {
+      throw new Error('Assessment not found');
+    }
+    if (assessment.rezulterId.toString() !== rezulterId) {
+      throw new Error('Unauthorized to update this assessment');
+    }
+
+    const updateFields: Partial<IAssessment> = {};
+    if (data.title !== undefined) updateFields.title = data.title;
+    if (data.description !== undefined) updateFields.description = data.description;
+    if (data.durationInMinutes !== undefined) updateFields.durationInMinutes = data.durationInMinutes;
+    if (data.passingThreshold !== undefined) updateFields.passingThreshold = data.passingThreshold;
+    if (data.scheduledStartTime !== undefined) updateFields.scheduledStartTime = new Date(data.scheduledStartTime);
+    if (data.scheduledEndTime !== undefined) updateFields.scheduledEndTime = new Date(data.scheduledEndTime);
+    if (data.isQuestionsInOrder !== undefined) updateFields.isQuestionsInOrder = data.isQuestionsInOrder;
+    if (data.isImmediateResult !== undefined) updateFields.isImmediateResult = data.isImmediateResult;
+    if (data.isRestrictedOthers !== undefined) updateFields.isRestrictedOthers = data.isRestrictedOthers;
+    if (data.lockdownBrowser !== undefined) updateFields.lockdownBrowser = data.lockdownBrowser;
+    if (data.timezone !== undefined) updateFields.timezone = data.timezone;
+    if (data.status !== undefined) updateFields.status = data.status;
+
+    if (data.questions) {
+      const existingSubmissions = await this.assessmentResultRepository.findByAssessment(assessmentId);
+      if (existingSubmissions.length > 0) {
+        throw new Error('Cannot replace questions after candidates have already submitted this assessment');
+      }
+      await (this.questionRepository as any).model.deleteMany({ assessmentId });
+      const questionsData: Partial<IQuestion>[] = data.questions.map(q => ({
+        ...q,
+        displayOptions: q.displayOptions?.map(opt => ({
+          ...opt,
+          optMark: opt.optMark ?? 0
+        })),
+        assessmentId: assessment._id as any,
+      }));
+      await this.questionRepository.insertMany(questionsData);
+    }
+
+    const updated = await (this.assessmentRepository as any).model.findByIdAndUpdate(
+      assessmentId,
+      { $set: updateFields },
+      { new: true }
+    );
+    return updated;
+  }
+
+  async updateAssessmentStatus(assessmentId: string, rezulterId: string, status: AssessmentStatus) {
+    const assessment = await this.assessmentRepository.findById(assessmentId);
+    if (!assessment) {
+      throw new Error('Assessment not found');
+    }
+    if (assessment.rezulterId.toString() !== rezulterId) {
+      throw new Error('Unauthorized to update this assessment');
+    }
+
+    const updated = await (this.assessmentRepository as any).model.findByIdAndUpdate(
+      assessmentId,
+      { $set: { status } },
+      { new: true }
+    );
+    return updated;
+  }
+
+  async getCandidateSubmissionDetails(assessmentId: string, rezulterId: string, candidateUserId: string) {
+    const assessment = await this.assessmentRepository.findById(assessmentId);
+    if (!assessment) {
+      throw new Error('Assessment not found');
+    }
+    if (assessment.rezulterId.toString() !== rezulterId) {
+      throw new Error('Unauthorized to view this submission');
+    }
+
+    const result = await (this.assessmentResultRepository as any).model
+      .findOne({
+        assessmentId: new Types.ObjectId(assessmentId),
+        userId: new Types.ObjectId(candidateUserId),
+        status: { $ne: 'IN_PROGRESS' }
+      })
+      .populate('userId', 'name email');
+
+    if (!result) {
+      throw new Error('Submission not found');
+    }
+
+    const questions = await this.questionRepository.findByAssessmentId(assessmentId);
+    const responses = await this.userResponseRepository.findByAssessmentAndUser(assessmentId, candidateUserId);
+    const responseMap = new Map(responses.map(r => [r.questionId.toString(), r]));
+    const totalPossibleMarks = questions.reduce((sum, q) => sum + (q.maxMarks || 0), 0);
+
+    return {
+      assessmentId: assessment._id,
+      assessmentTitle: assessment.title,
+      passingThreshold: assessment.passingThreshold ?? 40,
+      candidate: {
+        id: (result.userId as any)?._id?.toString() || candidateUserId,
+        name: (result.userId as any)?.name || 'Candidate',
+        email: (result.userId as any)?.email || ''
+      },
+      score: result.score,
+      totalPossibleMarks,
+      percentage: totalPossibleMarks > 0 ? Math.round((result.score / totalPossibleMarks) * 100) : 0,
+      status: result.status,
+      timeSpentSeconds: result.timeSpentSeconds ?? 0,
+      tabSwitches: result.tabSwitches ?? 0,
+      submittedAt: result.submittedAt,
+      answers: questions.map(q => {
+        const resp = responseMap.get(q._id.toString());
+        return {
+          questionId: q._id.toString(),
+          questionText: q.questionText,
+          questionType: q.questionType,
+          maxMarks: q.maxMarks,
+          displayOptions: q.displayOptions,
+          correctOneWordAnswer: q.correctOneWordAnswer,
+          referenceAnswer: q.referenceAnswer,
+          userMCQAnswer: resp?.userMCQAnswer || [],
+          userOneWordAnswer: resp?.userOneWordAnswer || '',
+          userDescriptiveAnswer: resp?.userDescriptiveAnswer || '',
+          earnedMarks: resp?.ragEvaluation?.earnedMarks ?? 0,
+          isEvaluated: resp?.ragEvaluation?.isEvaluated ?? (q.questionType !== 'descriptive'),
+          feedback: resp?.ragEvaluation?.feedback || ''
+        };
+      })
+    };
+  }
+
+  async gradeCandidateSubmission(
+    assessmentId: string,
+    rezulterId: string,
+    candidateUserId: string,
+    dto: GradeSubmissionDTO
+  ) {
+    const assessment = await this.assessmentRepository.findById(assessmentId);
+    if (!assessment) {
+      throw new Error('Assessment not found');
+    }
+    if (assessment.rezulterId.toString() !== rezulterId) {
+      throw new Error('Unauthorized to grade this submission');
+    }
+
+    const result = await this.assessmentResultRepository.findByAssessmentAndUser(assessmentId, candidateUserId);
+    if (!result || result.status === 'IN_PROGRESS') {
+      throw new Error('Completed submission not found');
+    }
+
+    const questions = await this.questionRepository.findByAssessmentId(assessmentId);
+    const questionMap = new Map(questions.map(q => [q._id.toString(), q]));
+    const responses = await this.userResponseRepository.findByAssessmentAndUser(assessmentId, candidateUserId);
+    const responseMap = new Map(responses.map(r => [r.questionId.toString(), r]));
+    const now = new Date();
+
+    for (const grade of dto.grades) {
+      const q = questionMap.get(grade.questionId);
+      const resp = responseMap.get(grade.questionId);
+      if (!q || !resp) continue;
+
+      const clampedMarks = Math.max(0, Math.min(q.maxMarks, grade.earnedMarks));
+      resp.ragEvaluation = {
+        isEvaluated: true,
+        earnedMarks: clampedMarks,
+        similarityScore: q.maxMarks > 0 ? Math.round((clampedMarks / q.maxMarks) * 100) : 0,
+        feedback: grade.feedback ?? resp.ragEvaluation?.feedback ?? 'Evaluated by Rezulter',
+        evaluatedAt: now
+      };
+      await resp.save();
+    }
+
+    const totalPossibleMarks = questions.reduce((sum, q) => sum + (q.maxMarks || 0), 0);
+    const totalScore = responses.reduce((sum, r) => sum + (r.ragEvaluation?.earnedMarks ?? 0), 0);
+    const hasPendingDescriptive = responses.some(
+      r => r.questionType === 'descriptive' && !r.ragEvaluation?.isEvaluated
+    );
+
+    const passingThreshold = assessment.passingThreshold ?? 40;
+    const percentage = totalPossibleMarks > 0 ? Math.round((totalScore / totalPossibleMarks) * 100) : 0;
+    const newStatus = hasPendingDescriptive ? 'PENDING' : (percentage >= passingThreshold ? 'PASSED' : 'FAILED');
+
+    result.score = totalScore;
+    result.status = newStatus;
+    await result.save();
+
+    return {
+      score: totalScore,
+      totalPossibleMarks,
+      percentage,
+      status: newStatus
     };
   }
 
@@ -188,7 +384,7 @@ export class AssessmentService {
     }
 
     const visibilityConditions: Record<string, unknown>[] = [
-      { status: 'active', $or: activeAccessConditions }
+      { status: { $in: ['active', 'scheduled'] }, $or: activeAccessConditions }
     ];
     if (attemptedAssessmentIds.length > 0) {
       visibilityConditions.push({ _id: { $in: attemptedAssessmentIds } });
@@ -206,6 +402,9 @@ export class AssessmentService {
         title: assessment.title,
         description: assessment.description,
         durationInMinutes: assessment.durationInMinutes,
+        passingThreshold: assessment.passingThreshold ?? 40,
+        scheduledStartTime: assessment.scheduledStartTime,
+        scheduledEndTime: assessment.scheduledEndTime,
         inviteToken: assessment.inviteToken,
         rezulter: assessment.rezulterId ? assessment.rezulterId.name : 'Rezult Admin',
         status: assessment.status,
@@ -216,6 +415,21 @@ export class AssessmentService {
         createdAt: assessment.createdAt
       };
     });
+  }
+
+  private assertAssessmentAccessibleNow(assessment: IAssessment, now: Date = new Date()) {
+    if (assessment.status === 'draft') {
+      throw new Error('This assessment is currently a draft and not open for candidates');
+    }
+    if (assessment.status === 'completed') {
+      throw new Error('This assessment has already been completed');
+    }
+    if (assessment.scheduledStartTime && now < new Date(assessment.scheduledStartTime)) {
+      throw new Error(`This assessment is scheduled to start at ${new Date(assessment.scheduledStartTime).toLocaleString()}`);
+    }
+    if (assessment.scheduledEndTime && now > new Date(assessment.scheduledEndTime)) {
+      throw new Error('The scheduled window for this assessment has closed');
+    }
   }
 
   /**
@@ -229,9 +443,7 @@ export class AssessmentService {
       return null;
     }
 
-    if (assessment.status !== 'active') {
-      throw new Error('This assessment is not currently active');
-    }
+    this.assertAssessmentAccessibleNow(assessment);
 
     if (userId && assessment.rezulterId) {
       await this.rezulterRepository.addCandidateToWorkspace(
@@ -254,18 +466,40 @@ export class AssessmentService {
     }
 
     // Check if already submitted
-    const existingResult = await this.assessmentResultRepository.findByAssessmentAndUser(assessmentId, userId);
-    if (existingResult) {
+    let attempt = await this.assessmentResultRepository.findByAssessmentAndUser(assessmentId, userId);
+    if (attempt && attempt.status !== 'IN_PROGRESS') {
       return {
         alreadySubmitted: true,
-        result: existingResult
+        result: attempt
       };
     }
 
+    const now = new Date();
+    this.assertAssessmentAccessibleNow(assessment, now);
+
+    // Create server-side attempt record on first load so timer cannot be reset on refresh
+    if (!attempt) {
+      attempt = await this.assessmentResultRepository.create({
+        assessmentId: new Types.ObjectId(assessmentId),
+        userId: new Types.ObjectId(userId),
+        score: 0,
+        status: 'IN_PROGRESS',
+        startedAt: now
+      });
+    }
+
+    const startedAt = attempt.startedAt ? new Date(attempt.startedAt) : now;
+    const totalDurationSeconds = (assessment.durationInMinutes || 30) * 60;
+    const elapsedSeconds = Math.floor((now.getTime() - startedAt.getTime()) / 1000);
+    const remainingSeconds = Math.max(0, totalDurationSeconds - elapsedSeconds);
+
     const rawQuestions = await this.questionRepository.findByAssessmentId(assessmentId);
+    const orderedQuestions = assessment.isQuestionsInOrder
+      ? rawQuestions
+      : [...rawQuestions].sort(() => Math.random() - 0.5);
 
     // Sanitize questions - DO NOT send `isAnswer`, `correctOneWordAnswer`, or `referenceAnswer`
-    const sanitizedQuestions = rawQuestions.map(q => ({
+    const sanitizedQuestions = orderedQuestions.map(q => ({
       _id: q._id,
       questionType: q.questionType,
       questionText: q.questionText,
@@ -278,13 +512,17 @@ export class AssessmentService {
 
     return {
       alreadySubmitted: false,
+      remainingSeconds,
+      startedAt,
       assessment: {
         _id: assessment._id,
         title: assessment.title,
         description: assessment.description,
         durationInMinutes: assessment.durationInMinutes,
+        passingThreshold: assessment.passingThreshold ?? 40,
         isQuestionsInOrder: assessment.isQuestionsInOrder,
-        isImmediateResult: assessment.isImmediateResult
+        isImmediateResult: assessment.isImmediateResult,
+        lockdownBrowser: assessment.lockdownBrowser ?? false
       },
       questions: sanitizedQuestions
     };
@@ -302,8 +540,19 @@ export class AssessmentService {
 
     // Check if already submitted
     const existingResult = await this.assessmentResultRepository.findByAssessmentAndUser(assessmentId, userId);
-    if (existingResult) {
+    if (existingResult && existingResult.status !== 'IN_PROGRESS') {
       return existingResult;
+    }
+
+    const now = new Date();
+    const startedAt = existingResult?.startedAt ? new Date(existingResult.startedAt) : now;
+    const serverElapsedSeconds = existingResult?.startedAt
+      ? Math.max(0, Math.floor((now.getTime() - startedAt.getTime()) / 1000))
+      : (submission.timeSpentSeconds ?? 0);
+
+    const maxAllowedSeconds = (assessment.durationInMinutes * 60) + 120; // 2-minute network grace window
+    if (existingResult?.startedAt && serverElapsedSeconds > maxAllowedSeconds) {
+      throw new Error('Assessment time limit exceeded');
     }
 
     const questions = await this.questionRepository.findByAssessmentId(assessmentId);
@@ -311,9 +560,8 @@ export class AssessmentService {
 
     let totalScore = 0;
     let totalPossibleScore = 0;
+    let hasDescriptiveQuestions = false;
     const userResponsesData: Partial<IUserResponse>[] = [];
-
-    const now = new Date();
 
     for (const answer of submission.answers) {
       const q = questionMap.get(answer.questionId);
@@ -340,6 +588,8 @@ export class AssessmentService {
         if (correctAnswer && userAns && correctAnswer === userAns) {
           earnedMarks = q.maxMarks;
         }
+      } else if (q.questionType === 'descriptive') {
+        hasDescriptiveQuestions = true;
       }
 
       totalScore += earnedMarks;
@@ -349,7 +599,7 @@ export class AssessmentService {
         userId: new Types.ObjectId(userId),
         questionId: q._id as any,
         questionType: q.questionType,
-        startedAt: now,
+        startedAt,
         submittedAt: now,
         userMCQAnswer: answer.userMCQAnswer || [],
         userOneWordAnswer: answer.userOneWordAnswer,
@@ -358,7 +608,9 @@ export class AssessmentService {
           isEvaluated: q.questionType !== 'descriptive',
           earnedMarks,
           similarityScore: earnedMarks > 0 ? 100 : 0,
-          feedback: earnedMarks > 0 ? 'Correct answer' : 'Incorrect answer',
+          feedback: q.questionType === 'descriptive'
+            ? 'Pending manual evaluation'
+            : (earnedMarks > 0 ? 'Correct answer' : 'Incorrect answer'),
           evaluatedAt: now
         }
       });
@@ -367,20 +619,30 @@ export class AssessmentService {
     // Save individual user responses
     await this.userResponseRepository.insertMany(userResponsesData);
 
-    // Determine pass / fail status (default pass threshold 40% if not specified)
+    const passingThreshold = assessment.passingThreshold ?? 40;
     const percentage = totalPossibleScore > 0 ? Math.round((totalScore / totalPossibleScore) * 100) : 0;
-    const status = percentage >= 40 ? 'PASSED' : 'FAILED';
+    const status = hasDescriptiveQuestions ? 'PENDING' : (percentage >= passingThreshold ? 'PASSED' : 'FAILED');
 
-    // Save AssessmentResult
-    const resultData: Partial<IAssessmentResult> = {
-      assessmentId: new Types.ObjectId(assessmentId),
-      userId: new Types.ObjectId(userId),
-      score: totalScore,
-      status,
-      submittedAt: now
-    };
-
-    const savedResult = await this.assessmentResultRepository.create(resultData);
+    let savedResult: IAssessmentResult;
+    if (existingResult) {
+      existingResult.score = totalScore;
+      existingResult.status = status;
+      existingResult.submittedAt = now;
+      existingResult.timeSpentSeconds = serverElapsedSeconds;
+      existingResult.tabSwitches = submission.tabSwitches ?? 0;
+      savedResult = await existingResult.save();
+    } else {
+      savedResult = await this.assessmentResultRepository.create({
+        assessmentId: new Types.ObjectId(assessmentId),
+        userId: new Types.ObjectId(userId),
+        score: totalScore,
+        status,
+        startedAt,
+        submittedAt: now,
+        timeSpentSeconds: serverElapsedSeconds,
+        tabSwitches: submission.tabSwitches ?? 0
+      });
+    }
 
     // Ensure the candidate is linked to the assessment's Rezulter workspace
     if (assessment.rezulterId) {
@@ -408,7 +670,7 @@ export class AssessmentService {
    */
   async getCandidateAssessmentResult(assessmentId: string, userId: string) {
     const result = await this.assessmentResultRepository.findByAssessmentAndUser(assessmentId, userId);
-    if (!result) {
+    if (!result || result.status === 'IN_PROGRESS') {
       throw new Error('Result not found for this assessment');
     }
 

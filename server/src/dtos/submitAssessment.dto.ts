@@ -9,4 +9,5 @@ export interface SubmitAnswerDTO {
 export interface SubmitAssessmentDTO {
   answers: SubmitAnswerDTO[];
   timeSpentSeconds?: number;
+  tabSwitches?: number;
 }

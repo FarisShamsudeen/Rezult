@@ -162,10 +162,11 @@ function App() {
               {/* Note: We currently load Candidate-specific subpages into the router for all roles as a fallback. 
                   In the future, we will separate these completely. */}
               <Route path="/assessments" element={<PageTransition><RoleBasedAssessments /></PageTransition>} />
+              <Route path="/assessments/create" element={<PageTransition><RoleBasedCreateAssessment /></PageTransition>} />
+              <Route path="/assessments/:id/edit" element={<PageTransition><RoleBasedCreateAssessment /></PageTransition>} />
               <Route path="/assessments/:id" element={<PageTransition><RezulterAssessmentDetails /></PageTransition>} />
               <Route path="/assessments/:id/take" element={<PageTransition><TakeAssessment /></PageTransition>} />
               <Route path="/assessments/:id/result" element={<PageTransition><AssessmentResult /></PageTransition>} />
-              <Route path="/assessments/create" element={<PageTransition><RoleBasedCreateAssessment /></PageTransition>} />
               <Route path="/rezulters" element={<PageTransition><CandidateRezulters /></PageTransition>} />
               <Route path="/calendar" element={<PageTransition><CandidateCalendar /></PageTransition>} />
               <Route path="/concerns" element={<PageTransition><CandidateConcerns /></PageTransition>} />

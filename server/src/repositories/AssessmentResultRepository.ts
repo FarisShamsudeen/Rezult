@@ -16,13 +16,15 @@ export class AssessmentResultRepository extends BaseRepository<IAssessmentResult
 
   async findByUser(userId: string): Promise<IAssessmentResult[]> {
     return await this.model.find({
-      userId: new Types.ObjectId(userId)
+      userId: new Types.ObjectId(userId),
+      status: { $ne: 'IN_PROGRESS' }
     }).populate('assessmentId').sort({ submittedAt: -1 });
   }
 
   async findByAssessment(assessmentId: string): Promise<IAssessmentResult[]> {
     return await this.model.find({
-      assessmentId: new Types.ObjectId(assessmentId)
+      assessmentId: new Types.ObjectId(assessmentId),
+      status: { $ne: 'IN_PROGRESS' }
     }).populate('userId').sort({ score: -1 });
   }
 }
