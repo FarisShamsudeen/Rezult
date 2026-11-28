@@ -320,5 +320,55 @@ export class AuthService implements IAuthService {
     if (!user) return false;
     return user.isActive !== false;
   }
+
+  async getProfile(id: string, role: string) {
+    const Repository = role === UserRole.CANDIDATE ? this.#candidateRepository : this.#rezulterRepository;
+    const user = await Repository.findById(id);
+    if (!user) {
+      throw new Error('User not found');
+    }
+    return role === UserRole.CANDIDATE
+      ? mapToCandidateDTO(user as ICandidate)
+      : mapToRezulterDTO(user as IRezulter);
+  }
+
+  async updateProfile(id: string, role: string, data: { name: string; phoneNumber?: string }) {
+    const Repository = role === UserRole.CANDIDATE ? this.#candidateRepository : this.#rezulterRepository;
+    const user = await Repository.findById(id);
+    if (!user) {
+      throw new Error('User not found');
+    }
+
+    user.name = data.name.trim();
+    if (data.phoneNumber !== undefined) {
+      user.phoneNumber = data.phoneNumber.trim();
+    }
+    await user.save();
+
+    return role === UserRole.CANDIDATE
+      ? mapToCandidateDTO(user as ICandidate)
+      : mapToRezulterDTO(user as IRezulter);
+  }
+
+  async changePassword(id: string, role: string, currentPassword: string, newPassword: string) {
+    const Repository = role === UserRole.CANDIDATE ? this.#candidateRepository : this.#rezulterRepository;
+    const user = await Repository.findById(id);
+    if (!user) {
+      throw new Error('User not found');
+    }
+    if (user.authProvider === AuthProvider.GOOGLE && !user.passwordHash) {
+      throw new Error('Google accounts cannot change password here');
+    }
+
+    const isMatch = await bcrypt.compare(currentPassword, user.passwordHash || '');
+    if (!isMatch) {
+      throw new Error('Current password is incorrect');
+    }
+
+    user.passwordHash = await bcrypt.hash(newPassword, 10);
+    await user.save();
+
+    return { message: 'Password updated successfully' };
+  }
 }
 

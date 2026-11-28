@@ -9,7 +9,9 @@ import {
   loginSchema,
   googleAuthSchema,
   forgotPasswordSchema,
-  resetPasswordSchema
+  resetPasswordSchema,
+  updateProfileSchema,
+  changePasswordSchema
 } from '../validations/auth.validation';
 import { StatusCode, OtpPurpose } from '../enums';
 
@@ -169,6 +171,46 @@ export class AuthController {
 
   getMe = async (req: Request, res: Response, next: NextFunction) => {
     sendResponse(res, StatusCode.OK, true, { user: (req as any).user });
+  }
+
+  getProfile = async (req: Request, res: Response) => {
+    try {
+      const user = (req as any).user;
+      const profile = await this.#authService.getProfile(user.id, user.role);
+      sendResponse(res, StatusCode.OK, true, profile);
+    } catch (error: unknown) {
+      sendResponse(res, StatusCode.BAD_REQUEST, false, undefined, error instanceof Error ? error.message : 'Failed to load profile');
+    }
+  }
+
+  updateProfile = async (req: Request, res: Response) => {
+    try {
+      const user = (req as any).user;
+      const data = updateProfileSchema.parse(req.body);
+      const updated = await this.#authService.updateProfile(user.id, user.role, data);
+      sendResponse(res, StatusCode.OK, true, updated);
+    } catch (error: unknown) {
+      if (error instanceof z.ZodError) {
+        sendResponse(res, StatusCode.BAD_REQUEST, false, undefined, error.issues.map(e => e.message).join(', '));
+      } else {
+        sendResponse(res, StatusCode.BAD_REQUEST, false, undefined, error instanceof Error ? error.message : 'Failed to update profile');
+      }
+    }
+  }
+
+  changePassword = async (req: Request, res: Response) => {
+    try {
+      const user = (req as any).user;
+      const data = changePasswordSchema.parse(req.body);
+      const result = await this.#authService.changePassword(user.id, user.role, data.currentPassword, data.newPassword);
+      sendResponse(res, StatusCode.OK, true, result);
+    } catch (error: unknown) {
+      if (error instanceof z.ZodError) {
+        sendResponse(res, StatusCode.BAD_REQUEST, false, undefined, error.issues.map(e => e.message).join(', '));
+      } else {
+        sendResponse(res, StatusCode.BAD_REQUEST, false, undefined, error instanceof Error ? error.message : 'Failed to change password');
+      }
+    }
   }
 }
 

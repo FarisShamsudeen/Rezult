@@ -29,5 +29,8 @@ router.post(ENDPOINTS.AUTH.RESET_PASSWORD, authLimiter, authController.resetPass
 router.post(ENDPOINTS.AUTH.REFRESH_TOKEN, authController.refreshToken);
 router.post(ENDPOINTS.AUTH.LOGOUT, authController.logout);
 router.get(ENDPOINTS.AUTH.ME, verifyToken, requireActiveUser(authService), authController.getMe);
+router.get(ENDPOINTS.AUTH.PROFILE, verifyToken, requireActiveUser(authService), authController.getProfile);
+router.patch(ENDPOINTS.AUTH.PROFILE, verifyToken, requireActiveUser(authService), authController.updateProfile);
+router.patch(ENDPOINTS.AUTH.CHANGE_PASSWORD, verifyToken, requireActiveUser(authService), authController.changePassword);
 
 export default router;
