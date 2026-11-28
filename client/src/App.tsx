@@ -25,6 +25,7 @@ import { RezulterCreateAssessment } from './pages/rezulter/CreateAssessment';
 import { RezulterCandidates } from './pages/rezulter/Candidates';
 import { RezulterHelpAndSupport } from './pages/rezulter/HelpAndSupport';
 import { RezulterProfile } from './pages/rezulter/Profile';
+import { Chat } from './pages/common/Chat';
 
 // Super Admin imports
 import { SuperAdminLayout } from './pages/super_admin/Layout';
@@ -172,6 +173,7 @@ function App() {
               <Route path="/candidates" element={<PageTransition><RoleBasedCandidates /></PageTransition>} />
               <Route path="/support" element={<PageTransition><RoleBasedSupport /></PageTransition>} />
               <Route path="/profile" element={<PageTransition><RoleBasedProfile /></PageTransition>} />
+              <Route path="/chat" element={<PageTransition><Chat /></PageTransition>} />
             </Route>
             <Route path="/" element={<Navigate to="/dashboard" replace />} />
           </>

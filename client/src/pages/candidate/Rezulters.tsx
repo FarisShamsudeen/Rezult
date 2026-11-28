@@ -182,13 +182,21 @@ export function Rezulters() {
                 </div>
               </div>
 
-              <button
-                onClick={() => navigate('/assessments')}
-                className="flex items-center gap-2 text-white/70 hover:text-white text-sm font-bold transition-colors group w-fit"
-              >
-                View assessments
-                <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
-              </button>
+              <div className="flex items-center justify-between gap-4">
+                <button
+                  onClick={() => navigate('/assessments')}
+                  className="flex items-center gap-2 text-white/70 hover:text-white text-sm font-bold transition-colors group w-fit"
+                >
+                  View assessments
+                  <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+                </button>
+                <button
+                  onClick={() => navigate(`/chat?peerId=${inst.id}`)}
+                  className="text-[#00EBD5] hover:underline text-xs font-bold"
+                >
+                  Chat
+                </button>
+              </div>
             </div>
           ))}
         </div>
