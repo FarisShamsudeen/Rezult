@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Link, useNavigate } from 'react-router-dom';
 import { authService } from '../services/auth.service';
@@ -22,6 +22,8 @@ type SignupFormInputs = z.infer<typeof signupSchema>;
 
 export function Signup() {
   const [activeTab, setActiveTab] = useState<'candidate' | 'rezulter'>('candidate');
+  const activeTabRef = useRef(activeTab);
+  activeTabRef.current = activeTab;
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const navigate = useNavigate();
@@ -61,9 +63,10 @@ export function Signup() {
   const handleGoogleLogin = useGoogleLogin({
     onSuccess: async (tokenResponse) => {
       try {
+        setError('');
         setIsLoading(true);
         const response = await authService.googleAuth({
-          role: activeTab,
+          role: activeTabRef.current,
           credential: tokenResponse.access_token
         });
         login(response.data.user, response.data.token);
@@ -74,6 +77,11 @@ export function Signup() {
       } finally {
         setIsLoading(false);
       }
+    },
+    onError: (errorResponse) => {
+      console.error('Google OAuth Error:', errorResponse);
+      setError('Google Sign Up was blocked or cancelled. If using Brave, try lowering Shields for localhost.');
+      setIsLoading(false);
     },
   });
 
