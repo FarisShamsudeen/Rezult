@@ -38,6 +38,8 @@ export interface CandidateAssessmentItem {
   title: string;
   description?: string;
   durationInMinutes: number;
+  scheduledStartTime?: string | null;
+  scheduledEndTime?: string | null;
   inviteToken: string;
   rezulter: string;
   status: string;
