@@ -1,49 +1,48 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { 
-  Bell, Plus, Search, ChevronDown, Filter, 
+  Plus, Search, ChevronDown, Filter, 
   MoreVertical, ChevronLeft, ChevronRight
 } from 'lucide-react';
 import { candidateService } from '../../services/candidate.service';
+import { NotificationBell } from '../../components/common/NotificationBell';
+import { useCachedQuery } from '../../utils/queryCache';
 
 export function RezulterCandidates() {
   const [searchQuery, setSearchQuery] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
-  const [candidates, setCandidates] = useState<any[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
   const [page, setPage] = useState(1);
   const limit = 10;
-  const [pagination, setPagination] = useState({ totalPages: 1, totalItems: 0, currentPage: 1 });
 
   useEffect(() => {
     const handler = setTimeout(() => {
       setDebouncedSearch(searchQuery);
       setPage(1);
-    }, 1000);
+    }, 400);
     return () => clearTimeout(handler);
   }, [searchQuery]);
 
-  useEffect(() => {
-    fetchCandidates();
+  const fetchCandidates = useCallback(async () => {
+    const response = await candidateService.getRezulterCandidates({
+      page,
+      limit,
+      search: debouncedSearch,
+    });
+    return {
+      data: response?.data?.data || [],
+      pagination: response?.data?.pagination || { totalPages: 1, totalItems: 0, currentPage: 1 },
+    };
   }, [page, limit, debouncedSearch]);
 
-  const fetchCandidates = async () => {
-    try {
-      setIsLoading(true);
-      const response = await candidateService.getRezulterCandidates({
-        page,
-        limit,
-        search: debouncedSearch
-      });
-      if (response && response.success) {
-        setCandidates(response.data.data || []);
-        setPagination(response.data.pagination || { totalPages: 1, totalItems: 0, currentPage: 1 });
-      }
-    } catch (error) {
-      console.error('Failed to fetch candidates:', error);
-    } finally {
-      setIsLoading(false);
-    }
-  };
+  const { data: result, loading: isLoading } = useCachedQuery<{
+    data: any[];
+    pagination: { totalPages: number; totalItems: number; currentPage: number };
+  }>(
+    `rezulter:candidates:${page}:${limit}:${debouncedSearch}`,
+    fetchCandidates
+  );
+
+  const candidates = result?.data || [];
+  const pagination = result?.pagination || { totalPages: 1, totalItems: 0, currentPage: 1 };
 
 
 
@@ -88,10 +87,7 @@ export function RezulterCandidates() {
         </div>
 
         <div className="flex items-center gap-6">
-          <button className="text-white/60 hover:text-white transition-colors relative">
-            <Bell className="w-5 h-5" />
-            <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-[#FF3B30] rounded-full border-2 border-[#0A0D14]"></span>
-          </button>
+          <NotificationBell />
           
           <button className="bg-[#00EBD5] text-black px-6 py-2.5 rounded-[40px] font-bold text-[14px] flex items-center gap-2 hover:brightness-110 transition-all shadow-[0_0_15px_rgba(0,235,213,0.3)]">
             <Plus className="w-4 h-4" />

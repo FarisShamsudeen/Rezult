@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useMemo, useCallback } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import {
@@ -9,60 +9,56 @@ import {
 import { LogoutModal } from '../../components/modals/LogoutModal';
 import { NotificationBell } from '../../components/common/NotificationBell';
 import { assessmentService } from '../../services/assessment.service';
+import { useCachedQuery } from '../../utils/queryCache';
+
+interface RezulterDashboardData {
+  totalAssessments: number;
+  activeCandidates: number;
+  totalSubmissions: number;
+  activeExaminations: Array<{
+    _id: string;
+    title: string;
+    status: string;
+    durationInMinutes: number;
+    inviteToken: string;
+    attendeesCount: number;
+  }>;
+  upcomingAssessments: Array<{
+    _id: string;
+    title: string;
+    scheduledStartTime: string;
+    durationInMinutes: number;
+    inviteToken: string;
+  }>;
+  recentPerformance: Array<{
+    label: string;
+    avgScore: number;
+    submissions: number;
+  }>;
+}
+
+const EMPTY_DASHBOARD: RezulterDashboardData = {
+  totalAssessments: 0,
+  activeCandidates: 0,
+  totalSubmissions: 0,
+  activeExaminations: [],
+  upcomingAssessments: [],
+  recentPerformance: [],
+};
 
 export function RezulterDashboard() {
   const navigate = useNavigate();
-  const [loading, setLoading] = useState(true);
   const [copiedCode, setCopiedCode] = useState(false);
-  const [dashboard, setDashboard] = useState<{
-    totalAssessments: number;
-    activeCandidates: number;
-    totalSubmissions: number;
-    activeExaminations: Array<{
-      _id: string;
-      title: string;
-      status: string;
-      durationInMinutes: number;
-      inviteToken: string;
-      attendeesCount: number;
-    }>;
-    upcomingAssessments: Array<{
-      _id: string;
-      title: string;
-      scheduledStartTime: string;
-      durationInMinutes: number;
-      inviteToken: string;
-    }>;
-    recentPerformance: Array<{
-      label: string;
-      avgScore: number;
-      submissions: number;
-    }>;
-  }>({
-    totalAssessments: 0,
-    activeCandidates: 0,
-    totalSubmissions: 0,
-    activeExaminations: [],
-    upcomingAssessments: [],
-    recentPerformance: [],
-  });
 
-  useEffect(() => {
-    const loadDashboard = async () => {
-      try {
-        setLoading(true);
-        const res = await assessmentService.getRezulterDashboard();
-        if (res.success && res.data) {
-          setDashboard(res.data);
-        }
-      } catch (err) {
-        console.error('Failed to load rezulter dashboard:', err);
-      } finally {
-        setLoading(false);
-      }
-    };
-    loadDashboard();
+  const fetchDashboard = useCallback(async () => {
+    const res = await assessmentService.getRezulterDashboard();
+    return res.success && res.data ? (res.data as RezulterDashboardData) : EMPTY_DASHBOARD;
   }, []);
+
+  const { data: dashboard = EMPTY_DASHBOARD, loading } = useCachedQuery<RezulterDashboardData>(
+    'rezulter:dashboard',
+    fetchDashboard
+  );
 
   const handleCopyLatestCode = () => {
     const latest = dashboard.activeExaminations[0];
@@ -75,7 +71,10 @@ export function RezulterDashboard() {
     setTimeout(() => setCopiedCode(false), 2000);
   };
 
-  const maxScore = Math.max(1, ...dashboard.recentPerformance.map((p) => p.avgScore));
+  const maxScore = useMemo(
+    () => Math.max(1, ...dashboard.recentPerformance.map((p) => p.avgScore)),
+    [dashboard.recentPerformance]
+  );
 
   return (
     <div className="flex flex-col gap-8 w-full max-w-[1400px] mx-auto h-full overflow-y-auto pr-6 custom-scrollbar pb-8">

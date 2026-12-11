@@ -1,8 +1,8 @@
-import { createContext, useContext, useState, useEffect } from 'react';
-import { useLocation } from 'react-router-dom';
+import { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
 import { BlockedModal } from '../components/modals/BlockedModal';
 import { api } from '../services/api';
 import { disconnectSocket, getSocket } from '../services/socket';
+import { invalidateCache } from '../utils/queryCache';
 
 interface User {
   id: string;
@@ -27,7 +27,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [user, setUser] = useState<User | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [isBlockedModalOpen, setIsBlockedModalOpen] = useState(false);
-  const location = useLocation();
 
   useEffect(() => {
     // Check local storage for token and user on mount
@@ -74,7 +73,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => {
       if (intervalId) clearInterval(intervalId);
     };
-  }, [token, location.pathname]);
+  }, [token]);
 
   useEffect(() => {
     const handleAccountBlocked = () => {
@@ -88,39 +87,46 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
   }, []);
 
-  const login = (userData: User, newToken: string) => {
+  const login = useCallback((userData: User, newToken: string) => {
+    invalidateCache();
     setUser(userData);
     setToken(newToken);
     localStorage.setItem('token', newToken);
     localStorage.setItem('user', JSON.stringify(userData));
     getSocket(newToken);
-  };
+  }, []);
 
-  const updateUser = (userData: Partial<User>) => {
+  const updateUser = useCallback((userData: Partial<User>) => {
     setUser((prev) => {
       if (!prev) return prev;
       const updated = { ...prev, ...userData };
       localStorage.setItem('user', JSON.stringify(updated));
       return updated;
     });
-  };
+  }, []);
 
-  const logout = () => {
+  const logout = useCallback(() => {
+    invalidateCache();
     setUser(null);
     setToken(null);
     localStorage.removeItem('token');
     localStorage.removeItem('user');
     disconnectSocket();
-  };
+  }, []);
 
-  const handleBlockedConfirm = () => {
+  const handleBlockedConfirm = useCallback(() => {
     setIsBlockedModalOpen(false);
     logout();
     window.location.href = '/login';
-  };
+  }, [logout]);
+
+  const contextValue = useMemo(
+    () => ({ user, token, login, updateUser, logout, isAuthenticated: !!token }),
+    [user, token, login, updateUser, logout]
+  );
 
   return (
-    <AuthContext.Provider value={{ user, token, login, updateUser, logout, isAuthenticated: !!token }}>
+    <AuthContext.Provider value={contextValue}>
       {children}
       <BlockedModal isOpen={isBlockedModalOpen} onConfirm={handleBlockedConfirm} />
     </AuthContext.Provider>

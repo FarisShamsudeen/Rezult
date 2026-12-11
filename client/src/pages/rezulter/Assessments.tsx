@@ -1,52 +1,51 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { 
-  Bell, Plus, Search, ChevronDown, Filter, 
+  Plus, Search, ChevronDown, Filter, 
   Sigma,
   ChevronLeft, ChevronRight
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { assessmentService } from '../../services/assessment.service';
+import { NotificationBell } from '../../components/common/NotificationBell';
+import { useCachedQuery } from '../../utils/queryCache';
 
 export function RezulterAssessments() {
   const navigate = useNavigate();
   const [searchQuery, setSearchQuery] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
-  const [assessments, setAssessments] = useState<any[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
   const [page, setPage] = useState(1);
   const limit = 10;
-  const [pagination, setPagination] = useState({ totalPages: 1, totalItems: 0, currentPage: 1 });
 
   useEffect(() => {
     const handler = setTimeout(() => {
       setDebouncedSearch(searchQuery);
       setPage(1);
-    }, 1000);
+    }, 400);
     return () => clearTimeout(handler);
   }, [searchQuery]);
 
-  useEffect(() => {
-    fetchAssessments();
+  const fetchAssessments = useCallback(async () => {
+    const response = await assessmentService.getAllAssessments({
+      page,
+      limit,
+      search: debouncedSearch,
+    });
+    return {
+      data: response?.data?.data || [],
+      pagination: response?.data?.pagination || { totalPages: 1, totalItems: 0, currentPage: 1 },
+    };
   }, [page, limit, debouncedSearch]);
 
-  const fetchAssessments = async () => {
-    try {
-      setIsLoading(true);
-      const response = await assessmentService.getAllAssessments({
-        page,
-        limit,
-        search: debouncedSearch
-      });
-      if (response && response.success) {
-        setAssessments(response.data.data || []);
-        setPagination(response.data.pagination || { totalPages: 1, totalItems: 0, currentPage: 1 });
-      }
-    } catch (error) {
-      console.error('Failed to fetch assessments:', error);
-    } finally {
-      setIsLoading(false);
-    }
-  };
+  const { data: result, loading: isLoading } = useCachedQuery<{
+    data: any[];
+    pagination: { totalPages: number; totalItems: number; currentPage: number };
+  }>(
+    `rezulter:assessments:${page}:${limit}:${debouncedSearch}`,
+    fetchAssessments
+  );
+
+  const assessments = result?.data || [];
+  const pagination = result?.pagination || { totalPages: 1, totalItems: 0, currentPage: 1 };
 
 
   return (
@@ -64,10 +63,7 @@ export function RezulterAssessments() {
         </div>
 
         <div className="flex items-center gap-6">
-          <button className="text-white/60 hover:text-white transition-colors relative">
-            <Bell className="w-5 h-5" />
-            <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-[#FF3B30] rounded-full border-2 border-[#0A0D14]"></span>
-          </button>
+          <NotificationBell />
           
           <button onClick={() => navigate('/assessments/create')} className="bg-[#00EBD5] text-black px-6 py-2.5 rounded-[40px] font-bold text-[14px] flex items-center gap-2 hover:brightness-110 transition-all shadow-[0_0_15px_rgba(0,235,213,0.3)]">
             <Plus className="w-4 h-4" />

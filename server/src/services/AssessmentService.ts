@@ -524,12 +524,64 @@ export class AssessmentService {
     return { success: true };
   }
 
+  private async finalizeTimedOutAttempt(
+    assessment: IAssessment,
+    attempt: IAssessmentResult,
+    userId: string,
+    now: Date = new Date(),
+    elapsedSeconds?: number
+  ) {
+    const startedAt = attempt.startedAt ? new Date(attempt.startedAt) : now;
+    const totalDurationSeconds = (assessment.durationInMinutes || 30) * 60;
+    const finalElapsed = elapsedSeconds ?? Math.max(totalDurationSeconds, Math.floor((now.getTime() - startedAt.getTime()) / 1000));
+
+    attempt.score = 0;
+    attempt.status = 'FAILED';
+    attempt.submittedAt = now;
+    attempt.timeSpentSeconds = finalElapsed;
+    await attempt.save();
+
+    if (assessment.rezulterId) {
+      await this.rezulterRepository.addCandidateToWorkspace(
+        assessment.rezulterId,
+        new Types.ObjectId(userId)
+      );
+      await this.notificationService.createNotification({
+        recipientId: assessment.rezulterId.toString(),
+        recipientType: 'REZULTER',
+        title: 'Assessment Timed Out',
+        message: `A candidate's attempt for "${assessment.title}" exceeded the time limit and was marked FAILED.`,
+        type: 'EXAM_SUBMITTED',
+        relatedType: 'EXAM',
+        relatedId: assessment._id.toString(),
+      }).catch(() => {});
+    }
+
+    return attempt;
+  }
+
   /**
    * For Candidates: List assessments visible to this candidate
    * (public active assessments, active assessments from linked rezulters, or already attempted assessments)
    */
   async getAvailableAssessmentsForCandidate(userId: string) {
     const candidateObjectId = new Types.ObjectId(userId);
+    const now = new Date();
+
+    // Auto-finalize any expired IN_PROGRESS attempts for this candidate
+    const inProgressAttempts = await (this.assessmentResultRepository as any).model
+      .find({ userId: candidateObjectId, status: 'IN_PROGRESS' })
+      .populate('assessmentId');
+
+    for (const attempt of inProgressAttempts) {
+      const assess = attempt.assessmentId as IAssessment | null;
+      if (!assess || !attempt.startedAt) continue;
+      const expiryTime = new Date(attempt.startedAt).getTime() + ((assess.durationInMinutes || 30) * 60_000);
+      if (now.getTime() >= expiryTime) {
+        await this.finalizeTimedOutAttempt(assess, attempt, userId, now);
+      }
+    }
+
     const [results, linkedRezulters] = await Promise.all([
       this.assessmentResultRepository.findByUser(userId),
       this.rezulterRepository.findByCandidateId(candidateObjectId)
@@ -656,6 +708,14 @@ export class AssessmentService {
     const elapsedSeconds = Math.floor((now.getTime() - startedAt.getTime()) / 1000);
     const remainingSeconds = Math.max(0, totalDurationSeconds - elapsedSeconds);
 
+    if (remainingSeconds <= 0) {
+      const finalized = await this.finalizeTimedOutAttempt(assessment, attempt, userId, now, elapsedSeconds);
+      return {
+        alreadySubmitted: true,
+        result: finalized
+      };
+    }
+
     const rawQuestions = await this.questionRepository.findByAssessmentId(assessmentId);
     const orderedQuestions = assessment.isQuestionsInOrder
       ? rawQuestions
@@ -714,11 +774,24 @@ export class AssessmentService {
       : (submission.timeSpentSeconds ?? 0);
 
     const maxAllowedSeconds = (assessment.durationInMinutes * 60) + 120; // 2-minute network grace window
+    const questions = await this.questionRepository.findByAssessmentId(assessmentId);
+
     if (existingResult?.startedAt && serverElapsedSeconds > maxAllowedSeconds) {
-      throw new Error('Assessment time limit exceeded');
+      const finalized = await this.finalizeTimedOutAttempt(assessment, existingResult, userId, now, serverElapsedSeconds);
+      const totalPossibleMarks = questions.reduce((sum, q) => sum + (q.maxMarks || 0), 0);
+      const isImmediateResult = assessment.isImmediateResult ?? true;
+      return {
+        resultId: finalized._id,
+        isImmediateResult,
+        score: isImmediateResult ? 0 : null,
+        totalPossibleMarks: isImmediateResult ? totalPossibleMarks : null,
+        percentage: isImmediateResult ? 0 : null,
+        status: 'FAILED' as const,
+        submittedAt: now,
+        timeExceeded: true
+      };
     }
 
-    const questions = await this.questionRepository.findByAssessmentId(assessmentId);
     const questionMap = new Map(questions.map(q => [q._id.toString(), q]));
 
     let totalScore = 0;

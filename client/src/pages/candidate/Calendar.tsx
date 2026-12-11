@@ -1,29 +1,25 @@
-import { useState, useEffect } from 'react';
+import { useState, useMemo, useCallback } from 'react';
 import { ChevronLeft, ChevronRight, CheckCircle2, Clock } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { assessmentService, type CandidateAssessmentItem } from '../../services/assessment.service';
+import { useCachedQuery } from '../../utils/queryCache';
 
 export function Calendar() {
   const navigate = useNavigate();
   const daysOfWeek = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
-  const today = new Date();
+  const today = useMemo(() => new Date(), []);
 
-  const [currentMonth, setCurrentMonth] = useState(new Date(today.getFullYear(), today.getMonth(), 1));
-  const [assessments, setAssessments] = useState<CandidateAssessmentItem[]>([]);
+  const [currentMonth, setCurrentMonth] = useState(() => new Date(today.getFullYear(), today.getMonth(), 1));
 
-  useEffect(() => {
-    const loadAssessments = async () => {
-      try {
-        const res = await assessmentService.getCandidateAssessments();
-        if (res.success && Array.isArray(res.data)) {
-          setAssessments(res.data);
-        }
-      } catch (err) {
-        console.error('Failed to load calendar assessments:', err);
-      }
-    };
-    loadAssessments();
+  const fetchAssessments = useCallback(async () => {
+    const res = await assessmentService.getCandidateAssessments();
+    return res.success && Array.isArray(res.data) ? res.data : [];
   }, []);
+
+  const { data: assessments = [] } = useCachedQuery<CandidateAssessmentItem[]>(
+    'candidate:assessments',
+    fetchAssessments
+  );
 
   const year = currentMonth.getFullYear();
   const month = currentMonth.getMonth();
@@ -35,24 +31,29 @@ export function Calendar() {
   const nextMonth = () => setCurrentMonth(new Date(year, month + 1, 1));
   const goToToday = () => setCurrentMonth(new Date(today.getFullYear(), today.getMonth(), 1));
 
-  const getEventDate = (a: CandidateAssessmentItem): Date => {
+  const getEventDate = useCallback((a: CandidateAssessmentItem): Date => {
     // Completed assessments appear on the date they were submitted; upcoming ones on their scheduled start (or created) date
     const raw = a.hasAttempted
       ? (a.submittedAt || a.scheduledStartTime || a.createdAt)
       : (a.scheduledStartTime || a.createdAt);
     return new Date(raw);
-  };
+  }, []);
 
-  const getEventsForDay = (day: number) => {
-    return assessments.filter((a) => {
+  const eventsByDay = useMemo(() => {
+    const map = new Map<number, CandidateAssessmentItem[]>();
+    for (const a of assessments) {
       const targetDate = getEventDate(a);
-      return (
-        targetDate.getFullYear() === year &&
-        targetDate.getMonth() === month &&
-        targetDate.getDate() === day
-      );
-    });
-  };
+      if (targetDate.getFullYear() === year && targetDate.getMonth() === month) {
+        const d = targetDate.getDate();
+        const list = map.get(d) || [];
+        list.push(a);
+        map.set(d, list);
+      }
+    }
+    return map;
+  }, [assessments, year, month, getEventDate]);
+
+  const getEventsForDay = (day: number) => eventsByDay.get(day) || [];
 
   return (
     <div className="w-full h-full overflow-y-auto custom-scrollbar pb-8 pr-7">

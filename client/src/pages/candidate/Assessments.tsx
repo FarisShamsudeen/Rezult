@@ -1,33 +1,26 @@
-import { useState, useEffect } from 'react';
+import { useState, useMemo, useCallback } from 'react';
 import type { FormEvent } from 'react';
 import { Search, Calendar, Clock, RefreshCw, CheckCircle, Play, AlertCircle } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { assessmentService, type CandidateAssessmentItem } from '../../services/assessment.service';
+import { useCachedQuery } from '../../utils/queryCache';
 
 export function Assessments() {
   const navigate = useNavigate();
-  const [loading, setLoading] = useState(true);
-  const [assessments, setAssessments] = useState<CandidateAssessmentItem[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [joinCode, setJoinCode] = useState('');
   const [joining, setJoining] = useState(false);
   const [joinError, setJoinError] = useState<string | null>(null);
 
-  const loadAssessments = async () => {
-    try {
-      setLoading(true);
-      const res = await assessmentService.getCandidateAssessments();
-      setAssessments(res.data || []);
-    } catch (err: any) {
-      console.error('Failed to load candidate assessments', err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    loadAssessments();
+  const fetchAssessments = useCallback(async () => {
+    const res = await assessmentService.getCandidateAssessments();
+    return res.data || [];
   }, []);
+
+  const { data: assessments = [], loading, refetch: loadAssessments } = useCachedQuery<CandidateAssessmentItem[]>(
+    'candidate:assessments',
+    fetchAssessments
+  );
 
   const handleJoinByCode = async (e: FormEvent) => {
     e.preventDefault();
@@ -47,9 +40,13 @@ export function Assessments() {
     }
   };
 
-  const filteredAssessments = assessments.filter(a =>
-    a.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    (a.rezulter && a.rezulter.toLowerCase().includes(searchTerm.toLowerCase()))
+  const filteredAssessments = useMemo(
+    () =>
+      assessments.filter(a =>
+        a.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        (a.rezulter && a.rezulter.toLowerCase().includes(searchTerm.toLowerCase()))
+      ),
+    [assessments, searchTerm]
   );
 
   return (

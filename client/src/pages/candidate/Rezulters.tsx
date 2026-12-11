@@ -1,8 +1,9 @@
-import { useState, useEffect } from 'react';
+import { useState, useMemo, useCallback } from 'react';
 import { Search, RefreshCw, ArrowRight, Building2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { candidateService } from '../../services/candidate.service';
 import { assessmentService } from '../../services/assessment.service';
+import { useCachedQuery } from '../../utils/queryCache';
 
 interface MyRezulterItem {
   id: string;
@@ -16,30 +17,20 @@ interface MyRezulterItem {
 
 export function Rezulters() {
   const navigate = useNavigate();
-  const [rezulters, setRezulters] = useState<MyRezulterItem[]>([]);
-  const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'SUSPENDED'>('ALL');
   const [joinCode, setJoinCode] = useState('');
   const [joinError, setJoinError] = useState<string | null>(null);
 
-  const loadRezulters = async () => {
-    try {
-      setLoading(true);
-      const res = await candidateService.getMyRezulters();
-      if (res.success && Array.isArray(res.data)) {
-        setRezulters(res.data);
-      }
-    } catch (err) {
-      console.error('Failed to load rezulters:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    loadRezulters();
+  const fetchRezulters = useCallback(async () => {
+    const res = await candidateService.getMyRezulters();
+    return res.success && Array.isArray(res.data) ? res.data : [];
   }, []);
+
+  const { data: rezulters = [], loading, refetch: loadRezulters } = useCachedQuery<MyRezulterItem[]>(
+    'candidate:rezulters',
+    fetchRezulters
+  );
 
   const handleJoinByCode = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -57,13 +48,17 @@ export function Rezulters() {
     }
   };
 
-  const filtered = rezulters.filter((r) => {
-    const matchesSearch =
-      r.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      r.email.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesStatus = statusFilter === 'ALL' || r.status === statusFilter;
-    return matchesSearch && matchesStatus;
-  });
+  const filtered = useMemo(
+    () =>
+      rezulters.filter((r) => {
+        const matchesSearch =
+          r.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+          r.email.toLowerCase().includes(searchQuery.toLowerCase());
+        const matchesStatus = statusFilter === 'ALL' || r.status === statusFilter;
+        return matchesSearch && matchesStatus;
+      }),
+    [rezulters, searchQuery, statusFilter]
+  );
 
   return (
     <div className="flex flex-col w-full max-w-6xl mx-auto h-full overflow-y-auto pr-2 custom-scrollbar pb-8">
