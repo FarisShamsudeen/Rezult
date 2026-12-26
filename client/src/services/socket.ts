@@ -7,7 +7,8 @@ export const getSocket = (token?: string | null): Socket | null => {
   if (!authToken) return null;
 
   if (!socket) {
-    socket = io('http://localhost:5000', {
+    const socketUrl = import.meta.env.VITE_SOCKET_URL || window.location.origin;
+    socket = io(socketUrl, {
       auth: { token: authToken },
       withCredentials: true,
       transports: ['websocket', 'polling'],

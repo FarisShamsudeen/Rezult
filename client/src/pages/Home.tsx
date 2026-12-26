@@ -13,7 +13,7 @@ export function Home() {
     <div className="min-h-screen bg-[#1A1A1A] flex items-center justify-center p-4 lg:p-8">
 
       {/* Outer App Container - Black with rounded corners */}
-      <div className="w-full max-w-[1400px] h-[95vh] min-h-[600px] xl:h-[90vh] xl:min-h-[650px] bg-brand-bg rounded-[2rem] md:rounded-[40px] overflow-hidden flex flex-col md:flex-row relative shadow-2xl border border-white/5">
+      <div className="w-full max-w-[1400px] min-h-[calc(100dvh-2rem)] md:h-[95vh] md:min-h-[600px] xl:h-[90vh] xl:min-h-[650px] bg-brand-bg rounded-[2rem] md:rounded-[40px] md:overflow-hidden flex flex-col md:flex-row relative shadow-2xl border border-white/5">
 
         {/* Left Sidebar Area */}
         <div className="w-full md:w-[300px] pt-8 md:pt-10 lg:pt-12 md:pl-7 md:pr-0 pb-8 md:pb-6 flex flex-col justify-between z-20 shrink-0">
@@ -54,10 +54,10 @@ export function Home() {
         </div>
 
         {/* Main Hero Card (Gradient) */}
-        <div className="flex-1 bg-hero-gradient rounded-[2rem] md:rounded-[40px] mt-4 mr-4 mb-4 ml-4 md:mt-6 md:mr-6 md:mb-6 md:ml-0 p-8 md:p-10 lg:p-16 flex flex-col justify-center relative overflow-hidden shadow-[-15px_0_40px_rgba(0,0,0,0.6)] z-0">
+        <div className="flex-1 bg-hero-gradient rounded-[2rem] md:rounded-[40px] mt-2 mr-4 mb-4 ml-4 md:mt-6 md:mr-6 md:mb-6 md:ml-0 p-6 sm:p-8 md:p-10 lg:p-16 flex flex-col justify-center relative overflow-hidden shadow-[-15px_0_40px_rgba(0,0,0,0.6)] z-0">
 
           <div className="relative z-10 max-w-4xl mt-auto mb-auto md:ml-6 lg:ml-10">
-            <h1 className="text-white font-orbitron font-bold text-4xl md:text-5xl lg:text-[4rem] xl:text-[5.5rem] leading-[1.1] tracking-tight mb-6 lg:mb-8">
+            <h1 className="text-white font-orbitron font-bold text-3xl sm:text-4xl md:text-5xl lg:text-[4rem] xl:text-[5.5rem] leading-[1.1] tracking-tight mb-5 lg:mb-8">
               Welcome<br />
               to the<br />
               world of <span className="text-white font-black text-5xl md:text-6xl lg:text-[4.5rem] xl:text-[6rem]">Assessments</span>

@@ -56,33 +56,35 @@ export function Calendar() {
   const getEventsForDay = (day: number) => eventsByDay.get(day) || [];
 
   return (
-    <div className="w-full h-full overflow-y-auto custom-scrollbar pb-8 pr-7">
+    <div className="w-full h-full overflow-y-auto custom-scrollbar pb-8 pr-1 sm:pr-4 lg:pr-7">
       <div className="flex flex-col w-full max-w-6xl mx-auto">
         {/* Header */}
-        <header className="flex flex-col md:flex-row md:items-center justify-between gap-6 pt-4 mb-6">
+        <header className="flex flex-col md:flex-row md:items-center justify-between gap-4 md:gap-6 pt-2 lg:pt-4 mb-6">
           <div>
-            <h1 className="text-3xl font-bold text-white mb-1 tracking-wide">
+            <h1 className="text-2xl sm:text-3xl font-bold text-white mb-1 tracking-wide">
               My Calendar
             </h1>
-            <p className="text-white/50 text-sm font-medium">Track your completed and upcoming assessments</p>
+            <p className="text-white/50 text-xs sm:text-sm font-medium">Track your completed and upcoming assessments</p>
           </div>
 
-          <div className="flex items-center gap-4">
+          <div className="flex items-center justify-between sm:justify-start gap-3 sm:gap-4">
             <button
               onClick={goToToday}
               className="px-3.5 py-1.5 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-[#00EBD5] transition-colors"
             >
               Today
             </button>
-            <button onClick={prevMonth} className="text-white hover:text-[#00F2FE] transition-colors">
-              <ChevronLeft className="w-6 h-6" />
-            </button>
-            <h2 className="text-2xl font-bold text-white tracking-wide min-w-[200px] text-center">
-              {monthLabel}
-            </h2>
-            <button onClick={nextMonth} className="text-white hover:text-[#00F2FE] transition-colors">
-              <ChevronRight className="w-6 h-6" />
-            </button>
+            <div className="flex items-center gap-2 sm:gap-4">
+              <button onClick={prevMonth} className="text-white hover:text-[#00F2FE] transition-colors">
+                <ChevronLeft className="w-5 h-5 sm:w-6 sm:h-6" />
+              </button>
+              <h2 className="text-lg sm:text-2xl font-bold text-white tracking-wide min-w-[140px] sm:min-w-[200px] text-center">
+                {monthLabel}
+              </h2>
+              <button onClick={nextMonth} className="text-white hover:text-[#00F2FE] transition-colors">
+                <ChevronRight className="w-5 h-5 sm:w-6 sm:h-6" />
+              </button>
+            </div>
           </div>
         </header>
 
@@ -103,7 +105,8 @@ export function Calendar() {
         </div>
 
         {/* Calendar Grid */}
-        <div className="flex flex-col bg-transparent rounded-[32px] overflow-hidden gap-1">
+        <div className="w-full overflow-x-auto custom-scrollbar pb-2">
+        <div className="flex flex-col bg-transparent rounded-[24px] sm:rounded-[32px] overflow-hidden gap-1 min-w-[640px]">
           {/* Days of Week Header */}
           <div className="grid grid-cols-7 gap-1 mb-1">
             {daysOfWeek.map((day) => (
@@ -172,6 +175,7 @@ export function Calendar() {
               );
             })}
           </div>
+        </div>
         </div>
       </div>
     </div>
