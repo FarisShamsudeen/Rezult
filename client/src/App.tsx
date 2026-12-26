@@ -30,6 +30,7 @@ const RezulterCandidates = lazy(() => import('./pages/rezulter/Candidates').then
 const RezulterHelpAndSupport = lazy(() => import('./pages/rezulter/HelpAndSupport').then(m => ({ default: m.RezulterHelpAndSupport })));
 const RezulterProfile = lazy(() => import('./pages/rezulter/Profile').then(m => ({ default: m.RezulterProfile })));
 const Chat = lazy(() => import('./pages/common/Chat').then(m => ({ default: m.Chat })));
+const JoinAssessment = lazy(() => import('./pages/JoinAssessment').then(m => ({ default: m.JoinAssessment })));
 
 const SuperAdminDashboard = lazy(() => import('./pages/super_admin/Dashboard').then(m => ({ default: m.SuperAdminDashboard })));
 const SuperAdminRezulters = lazy(() => import('./pages/super_admin/Rezulters').then(m => ({ default: m.SuperAdminRezulters })));
@@ -68,10 +69,15 @@ const ProtectedRoute = ({ children, allowedRoles }: { children: React.ReactNode,
   return <>{children}</>;
 };
 
-// Guest Route Component (redirects to dashboard if already authenticated)
+// Guest Route Component (redirects to dashboard or pending invite link if already authenticated)
 const GuestRoute = ({ children }: { children: React.ReactNode }) => {
   const { user, isAuthenticated } = useAuth();
   if (isAuthenticated) {
+    const pendingJoin = sessionStorage.getItem('pending_join_redirect');
+    if (user?.role === 'candidate' && pendingJoin && pendingJoin.startsWith('/join/')) {
+      sessionStorage.removeItem('pending_join_redirect');
+      return <Navigate to={pendingJoin} replace />;
+    }
     if (user?.role === 'super_admin') return <Navigate to="/super-admin/dashboard" replace />;
     return <Navigate to="/dashboard" replace />;
   }
@@ -191,6 +197,7 @@ function App() {
         ) : (
           <Route path="/" element={<PageTransition><Home /></PageTransition>} />
         )}
+        <Route path="/join/:token" element={<PageTransition><JoinAssessment /></PageTransition>} />
         <Route path="/login" element={<GuestRoute><PageTransition><Login /></PageTransition></GuestRoute>} />
         <Route path="/signup" element={<GuestRoute><PageTransition><Signup /></PageTransition></GuestRoute>} />
         <Route path="/docs" element={<PageTransition><Docs /></PageTransition>} />

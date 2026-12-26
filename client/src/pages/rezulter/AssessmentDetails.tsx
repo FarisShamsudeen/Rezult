@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft, Clock, Users, Award, CheckCircle,
-  Trash2, Copy, Check, FileText, Edit2, Eye
+  Trash2, Copy, Check, FileText, Edit2, Eye, Link2
 } from 'lucide-react';
 import { assessmentService, type AssessmentStatus } from '../../services/assessment.service';
 import { ConfirmModal } from '../../components/modals/ConfirmModal';
@@ -15,6 +15,7 @@ export function RezulterAssessmentDetails() {
   const [data, setData] = useState<any>(null);
   const [error, setError] = useState<string | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false);
   const [updatingStatus, setUpdatingStatus] = useState(false);
@@ -41,6 +42,14 @@ export function RezulterAssessmentDetails() {
     navigator.clipboard.writeText(data.assessment.inviteToken);
     setCopiedCode(true);
     setTimeout(() => setCopiedCode(false), 2000);
+  };
+
+  const handleCopyShareLink = () => {
+    if (!data?.assessment?.inviteToken) return;
+    const shareUrl = `${window.location.origin}/join/${data.assessment.inviteToken}`;
+    navigator.clipboard.writeText(shareUrl);
+    setCopiedLink(true);
+    setTimeout(() => setCopiedLink(false), 2200);
   };
 
   const handleStatusChange = async (newStatus: AssessmentStatus) => {
@@ -140,6 +149,14 @@ export function RezulterAssessmentDetails() {
           >
             {copiedCode ? <Check className="w-3.5 h-3.5 text-[#00EBD5]" /> : <Copy className="w-3.5 h-3.5" />}
             {copiedCode ? 'Code Copied!' : `Code: ${assessment.inviteToken}`}
+          </button>
+
+          <button
+            onClick={handleCopyShareLink}
+            className="flex items-center gap-2 px-4 py-2 rounded-xl bg-[#00EBD5]/10 hover:bg-[#00EBD5]/20 text-[#00EBD5] text-xs font-bold transition-all border border-[#00EBD5]/30"
+          >
+            {copiedLink ? <Check className="w-3.5 h-3.5" /> : <Link2 className="w-3.5 h-3.5" />}
+            {copiedLink ? 'Share Link Copied!' : 'Copy Share Link'}
           </button>
 
           <button

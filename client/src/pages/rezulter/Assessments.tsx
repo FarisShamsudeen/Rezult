@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import {
-  Plus, Search, Sigma, ChevronLeft, ChevronRight, Check, RotateCcw
+  Plus, Search, Sigma, ChevronLeft, ChevronRight, Check, RotateCcw, Link2
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { assessmentService } from '../../services/assessment.service';
@@ -15,6 +15,7 @@ export function RezulterAssessments() {
   const [sortOption, setSortOption] = useState<'createdAt_desc' | 'createdAt_asc' | 'scheduledStartTime_desc' | 'title_asc'>('createdAt_desc');
   const [page, setPage] = useState(1);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [copiedLinkId, setCopiedLinkId] = useState<string | null>(null);
   const limit = 10;
 
   useEffect(() => {
@@ -56,6 +57,13 @@ export function RezulterAssessments() {
     navigator.clipboard.writeText(inviteToken);
     setCopiedId(id);
     setTimeout(() => setCopiedId((prev) => (prev === id ? null : prev)), 2000);
+  };
+
+  const handleCopyLink = (id: string, inviteToken: string) => {
+    const shareUrl = `${window.location.origin}/join/${inviteToken}`;
+    navigator.clipboard.writeText(shareUrl);
+    setCopiedLinkId(id);
+    setTimeout(() => setCopiedLinkId((prev) => (prev === id ? null : prev)), 2200);
   };
 
   const resetFilters = () => {
@@ -234,6 +242,24 @@ export function RezulterAssessments() {
                           className="bg-white/5 hover:bg-white/10 text-white text-[13px] font-bold px-4 py-2 rounded-xl transition-colors"
                         >
                           View
+                        </button>
+
+                        <button
+                          onClick={() => handleCopyLink(assessment._id, assessment.inviteToken)}
+                          className="bg-[#00EBD5]/10 hover:bg-[#00EBD5]/20 text-[#00EBD5] border border-[#00EBD5]/25 text-[13px] font-bold px-3.5 py-2 rounded-xl transition-colors flex items-center gap-1.5"
+                          title="Copy shareable invite link"
+                        >
+                          {copiedLinkId === assessment._id ? (
+                            <>
+                              <Check className="w-3.5 h-3.5" />
+                              <span>Link Copied</span>
+                            </>
+                          ) : (
+                            <>
+                              <Link2 className="w-3.5 h-3.5" />
+                              <span>Share Link</span>
+                            </>
+                          )}
                         </button>
 
                         <button

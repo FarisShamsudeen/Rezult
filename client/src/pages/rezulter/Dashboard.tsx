@@ -65,7 +65,8 @@ export function RezulterDashboard() {
       navigate('/assessments/create');
       return;
     }
-    navigator.clipboard.writeText(latest.inviteToken);
+    const shareUrl = `${window.location.origin}/join/${latest.inviteToken}`;
+    navigator.clipboard.writeText(shareUrl);
     setCopiedCode(true);
     setTimeout(() => setCopiedCode(false), 2000);
   };
@@ -273,7 +274,7 @@ export function RezulterDashboard() {
                 >
                   <div className="flex items-center gap-3 text-white/70 group-hover:text-white transition-colors">
                     <LinkIcon className="w-5 h-5" />
-                    {copiedCode ? 'Invite Code Copied!' : 'Copy Latest Invite Code'}
+                    {copiedCode ? 'Share Link Copied!' : 'Copy Latest Share Link'}
                   </div>
                   {copiedCode ? <Check className="w-4 h-4 text-[#00EBD5]" /> : <Copy className="w-4 h-4 text-white/40 group-hover:text-white transition-colors" />}
                 </button>

@@ -1,10 +1,12 @@
 import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { authService } from '../services/auth.service';
 import { useBackendReady } from '../hooks/useBackendReady';
 import { useGoogleLogin } from '@react-oauth/google';
 import { useAuth } from '../context/AuthContext';
+import { ConfirmModal } from '../components/modals/ConfirmModal';
+import { PENDING_JOIN_KEY } from './JoinAssessment';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -22,14 +24,28 @@ const signupSchema = z.object({
 type SignupFormInputs = z.infer<typeof signupSchema>;
 
 export function Signup() {
+  const [searchParams] = useSearchParams();
+  const queryRedirect = searchParams.get('redirect');
+  const [pendingJoinRedirect, setPendingJoinRedirect] = useState<string | null>(() => {
+    const candidateRedirect = queryRedirect || sessionStorage.getItem(PENDING_JOIN_KEY);
+    return candidateRedirect && candidateRedirect.startsWith('/join/') ? candidateRedirect : null;
+  });
   const [activeTab, setActiveTab] = useState<'candidate' | 'rezulter'>('candidate');
   const activeTabRef = useRef(activeTab);
   activeTabRef.current = activeTab;
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [rezulterWarningAction, setRezulterWarningAction] = useState<{ type: 'form'; data: SignupFormInputs } | { type: 'google' } | null>(null);
   const { backendReady, retryCheck } = useBackendReady();
   const navigate = useNavigate();
   const { login } = useAuth();
+
+  useEffect(() => {
+    if (queryRedirect && queryRedirect.startsWith('/join/')) {
+      sessionStorage.setItem(PENDING_JOIN_KEY, queryRedirect);
+      setPendingJoinRedirect(queryRedirect);
+    }
+  }, [queryRedirect]);
 
   const {
     register,
@@ -43,8 +59,7 @@ export function Signup() {
     document.title = 'Rezult - Register Now';
   }, []);
 
-  const onSubmit = async (data: SignupFormInputs) => {
-    if (!backendReady) return;
+  const executeRegister = async (data: SignupFormInputs, role: 'candidate' | 'rezulter', joinRedirect: string | null) => {
     setError('');
     setIsLoading(true);
 
@@ -53,9 +68,15 @@ export function Signup() {
         name: data.name,
         email: data.email,
         password: data.password,
-        role: activeTab
+        role
       });
-      navigate(`/${activeTab}/verify-otp`, { state: { email: data.email, purpose: 'registration' } });
+      navigate(`/${role}/verify-otp`, {
+        state: {
+          email: data.email,
+          purpose: 'registration',
+          redirect: role === 'candidate' ? joinRedirect : null,
+        }
+      });
     } catch (err: any) {
       setError(err.response?.data?.error || 'Registration failed');
     } finally {
@@ -63,17 +84,31 @@ export function Signup() {
     }
   };
 
+  const onSubmit = async (data: SignupFormInputs) => {
+    if (!backendReady) return;
+    if (activeTab === 'rezulter' && pendingJoinRedirect) {
+      setRezulterWarningAction({ type: 'form', data });
+      return;
+    }
+    await executeRegister(data, activeTab, pendingJoinRedirect);
+  };
+
   const handleGoogleLogin = useGoogleLogin({
     onSuccess: async (tokenResponse) => {
       try {
         setError('');
         setIsLoading(true);
+        const role = activeTabRef.current;
         const response = await authService.googleAuth({
-          role: activeTabRef.current,
+          role,
           credential: tokenResponse.access_token
         });
+        const redirectTarget = role === 'candidate' ? pendingJoinRedirect : null;
+        if (role !== 'candidate') {
+          sessionStorage.removeItem(PENDING_JOIN_KEY);
+        }
         login(response.data.user, response.data.token);
-        navigate('/'); // enter session
+        navigate(redirectTarget || '/', { replace: true });
       } catch (err: any) {
         setError(err.response?.data?.error || 'Google Sign Up failed');
         console.error(err);
@@ -87,6 +122,28 @@ export function Signup() {
       setIsLoading(false);
     },
   });
+
+  const handleGoogleClick = () => {
+    if (!backendReady) return;
+    if (activeTab === 'rezulter' && pendingJoinRedirect) {
+      setRezulterWarningAction({ type: 'google' });
+      return;
+    }
+    handleGoogleLogin();
+  };
+
+  const handleConfirmRezulterSignup = async () => {
+    const pendingAction = rezulterWarningAction;
+    setRezulterWarningAction(null);
+    sessionStorage.removeItem(PENDING_JOIN_KEY);
+    setPendingJoinRedirect(null);
+    if (!pendingAction) return;
+    if (pendingAction.type === 'form') {
+      await executeRegister(pendingAction.data, 'rezulter', null);
+    } else {
+      handleGoogleLogin();
+    }
+  };
 
   return (
     <div className="min-h-screen bg-black flex items-center justify-center p-4 lg:p-8">
@@ -120,9 +177,15 @@ export function Signup() {
             <div className="w-full max-w-[420px] flex flex-col items-center my-auto py-4"> 
 
               {/* Title */}
-              <h2 className="text-3xl font-orbitron lg:text-4xl font-bold text-center mb-10 tracking-[0.15em] uppercase bg-clip-text text-transparent bg-gradient-to-r from-[#00FF87] to-[#00F2FE]">
+              <h2 className="text-3xl font-orbitron lg:text-4xl font-bold text-center mb-6 tracking-[0.15em] uppercase bg-clip-text text-transparent bg-gradient-to-r from-[#00FF87] to-[#00F2FE]">
                 REGISTER
               </h2>
+
+              {pendingJoinRedirect && (
+                <div className="w-full mb-6 px-4 py-2.5 rounded-2xl bg-[#00EBD5]/10 border border-[#00EBD5]/30 text-[#00EBD5] text-xs font-medium text-center">
+                  Sign up or sign in as a <strong>Candidate</strong> to join your assessment automatically.
+                </div>
+              )}
 
               {/* Form Section */}
               <div className="relative w-full">
@@ -321,7 +384,7 @@ export function Signup() {
                         {/* Google Sign Up */}
                         <div className="mt-5 flex justify-center">
                           <button
-                            onClick={() => backendReady && handleGoogleLogin()}
+                            onClick={handleGoogleClick}
                             disabled={isLoading || !backendReady}
                             type="button"
                             className="flex items-center gap-3 text-[#00F2FE] hover:text-[#00FF87] text-sm font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
@@ -339,7 +402,12 @@ export function Signup() {
               {/* Sign In Link */}
               <div className="mt-8 text-center">
                 <span className="text-white/60 text-sm">Already have an account ? </span>
-                <Link to="/login" className="text-[#00FF87] hover:text-[#00F2FE] text-sm font-bold transition-colors">Sign In</Link>
+                <Link
+                  to={pendingJoinRedirect ? `/login?redirect=${encodeURIComponent(pendingJoinRedirect)}` : '/login'}
+                  className="text-[#00FF87] hover:text-[#00F2FE] text-sm font-bold transition-colors"
+                >
+                  Sign In
+                </Link>
               </div>
 
             </div>
@@ -347,6 +415,20 @@ export function Signup() {
 
         </div>
       </div>
+
+      <ConfirmModal
+        isOpen={Boolean(rezulterWarningAction)}
+        onClose={() => {
+          setRezulterWarningAction(null);
+          setActiveTab('candidate');
+        }}
+        onConfirm={handleConfirmRezulterSignup}
+        title="Candidate Account Required"
+        message="This assessment link will not open unless you sign up as a Candidate. If you continue as a Rezulter, you won't be redirected to the exam."
+        cancelLabel="Switch to Candidate"
+        confirmLabel="Continue as Rezulter"
+        variant="danger"
+      />
     </div>
   );
 }

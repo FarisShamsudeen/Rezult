@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import { useEffect, useState, useRef } from 'react';
 import { authService } from '../services/auth.service';
 import { useAuth } from '../context/AuthContext';
+import { PENDING_JOIN_KEY } from './JoinAssessment';
 
 interface VerifyOTPProps {
   role: 'candidate' | 'rezulter';
@@ -102,8 +103,15 @@ export function VerifyOTP({ role }: VerifyOTPProps) {
     try {
       const response = await authService.verifyOTP({ email, otp: otpCode, role, purpose });
       if (purpose === 'registration') {
+        const pendingJoin =
+          role === 'candidate'
+            ? (location.state?.redirect || sessionStorage.getItem(PENDING_JOIN_KEY))
+            : null;
+        if (role !== 'candidate') {
+          sessionStorage.removeItem(PENDING_JOIN_KEY);
+        }
         login(response.data.user, response.data.token);
-        navigate('/'); // redirect to dashboard
+        navigate(pendingJoin && pendingJoin.startsWith('/join/') ? pendingJoin : '/', { replace: true });
       } else if (purpose === 'forgot_password') {
         navigate(`/${role}/reset-password`, {
           state: { email, resetToken: response.data?.resetToken }

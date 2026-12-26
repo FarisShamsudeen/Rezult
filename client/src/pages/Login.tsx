@@ -1,10 +1,11 @@
 import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { authService } from '../services/auth.service';
 import { useBackendReady } from '../hooks/useBackendReady';
 import { useGoogleLogin } from '@react-oauth/google';
 import { useAuth } from '../context/AuthContext';
+import { PENDING_JOIN_KEY } from './JoinAssessment';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -17,6 +18,12 @@ const loginSchema = z.object({
 type LoginFormInputs = z.infer<typeof loginSchema>;
 
 export function Login() {
+  const [searchParams] = useSearchParams();
+  const queryRedirect = searchParams.get('redirect');
+  const [pendingJoinRedirect, setPendingJoinRedirect] = useState<string | null>(() => {
+    const candidateRedirect = queryRedirect || sessionStorage.getItem(PENDING_JOIN_KEY);
+    return candidateRedirect && candidateRedirect.startsWith('/join/') ? candidateRedirect : null;
+  });
   const [activeTab, setActiveTab] = useState<'candidate' | 'rezulter'>('candidate');
   const activeTabRef = useRef(activeTab);
   activeTabRef.current = activeTab;
@@ -26,6 +33,13 @@ export function Login() {
   const [rememberMe, setRememberMe] = useState(() => Boolean(localStorage.getItem('rezult_remembered_email')));
   const navigate = useNavigate();
   const { login } = useAuth();
+
+  useEffect(() => {
+    if (queryRedirect && queryRedirect.startsWith('/join/')) {
+      sessionStorage.setItem(PENDING_JOIN_KEY, queryRedirect);
+      setPendingJoinRedirect(queryRedirect);
+    }
+  }, [queryRedirect]);
 
   const {
     register,
@@ -62,8 +76,12 @@ export function Login() {
       } else {
         localStorage.removeItem('rezult_remembered_email');
       }
+      const redirectTarget = response.data.user?.role === 'candidate' ? pendingJoinRedirect : null;
+      if (response.data.user?.role !== 'candidate') {
+        sessionStorage.removeItem(PENDING_JOIN_KEY);
+      }
       login(response.data.user, response.data.token);
-      navigate('/'); // redirect to dashboard
+      navigate(redirectTarget || '/', { replace: true });
     } catch (err: any) {
       setError(err.response?.data?.error || 'Login failed');
     } finally {
@@ -80,8 +98,12 @@ export function Login() {
           role: activeTabRef.current,
           credential: tokenResponse.access_token
         });
+        const redirectTarget = response.data.user?.role === 'candidate' ? pendingJoinRedirect : null;
+        if (response.data.user?.role !== 'candidate') {
+          sessionStorage.removeItem(PENDING_JOIN_KEY);
+        }
         login(response.data.user, response.data.token);
-        navigate('/'); // enter session
+        navigate(redirectTarget || '/', { replace: true });
       } catch (err: any) {
         setError(err.response?.data?.error || 'Google Sign In failed');
         console.error(err);
@@ -128,10 +150,16 @@ export function Login() {
             <div className="w-full max-w-[420px] flex flex-col items-center my-auto py-4"> 
               
               {/* Logo Centered */}
-              <Link to="/" className="flex items-center mb-8 hover:opacity-80 transition-opacity">
+              <Link to="/" className="flex items-center mb-6 hover:opacity-80 transition-opacity">
                 <img src="/rezult_logo.png" alt="Logo" className="w-6 h-6 object-contain" />
                 <span className="text-white font-orbitron font-bold tracking-[0.2em] text-sm uppercase">ezult</span>
               </Link>
+
+              {pendingJoinRedirect && (
+                <div className="w-full mb-5 px-4 py-2.5 rounded-2xl bg-[#00EBD5]/10 border border-[#00EBD5]/30 text-[#00EBD5] text-xs font-medium text-center">
+                  Sign in as a <strong>Candidate</strong> to open your assessment straight away.
+                </div>
+              )}
 
               {/* Title */}
               <h2 className="text-3xl font-orbitron lg:text-4xl font-bold text-center mb-12 tracking-[0.15em] uppercase bg-clip-text text-transparent bg-gradient-to-r from-[#00FF87] to-[#00F2FE]">
@@ -330,7 +358,12 @@ export function Login() {
               {/* Sign Up Link */}
               <div className="mt-10 text-center">
                 <span className="text-white/60 text-sm">Don't have an account ? </span>
-                <Link to="/signup" className="text-[#00FF87] hover:text-[#00F2FE] text-sm font-bold transition-colors">Sign Up</Link>
+                <Link
+                  to={pendingJoinRedirect ? `/signup?redirect=${encodeURIComponent(pendingJoinRedirect)}` : '/signup'}
+                  className="text-[#00FF87] hover:text-[#00F2FE] text-sm font-bold transition-colors"
+                >
+                  Sign Up
+                </Link>
               </div>
 
             </div>
