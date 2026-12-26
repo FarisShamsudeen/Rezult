@@ -119,8 +119,18 @@ export class AssessmentController {
       const page = parseInt(req.query.page as string, 10) || 1;
       const limit = parseInt(req.query.limit as string, 10) || 10;
       const search = (req.query.search as string) || '';
+      const status = (req.query.status as string) || undefined;
+      const sortField = (req.query.sortField as string) || undefined;
+      const sortOrder = (req.query.sortOrder as 'asc' | 'desc') || undefined;
 
-      const result = await this.assessmentService.getAllAssessmentsByRezulter(user.id, { page, limit, search });
+      const result = await this.assessmentService.getAllAssessmentsByRezulter(user.id, {
+        page,
+        limit,
+        search,
+        status,
+        sortField,
+        sortOrder,
+      });
       return sendResponse(res, StatusCode.OK, true, result);
     } catch (error: unknown) {
       return handleControllerError(res, error, 'Failed to fetch assessments');

@@ -24,6 +24,7 @@ const CandidateProfile = lazy(() => import('./pages/candidate/Profile').then(m =
 
 const RezulterAssessments = lazy(() => import('./pages/rezulter/Assessments').then(m => ({ default: m.RezulterAssessments })));
 const RezulterAssessmentDetails = lazy(() => import('./pages/rezulter/AssessmentDetails').then(m => ({ default: m.RezulterAssessmentDetails })));
+const RezulterSubmissionReview = lazy(() => import('./pages/rezulter/SubmissionReview').then(m => ({ default: m.RezulterSubmissionReview })));
 const RezulterCreateAssessment = lazy(() => import('./pages/rezulter/CreateAssessment').then(m => ({ default: m.RezulterCreateAssessment })));
 const RezulterCandidates = lazy(() => import('./pages/rezulter/Candidates').then(m => ({ default: m.RezulterCandidates })));
 const RezulterHelpAndSupport = lazy(() => import('./pages/rezulter/HelpAndSupport').then(m => ({ default: m.RezulterHelpAndSupport })));
@@ -109,6 +110,13 @@ const RoleBasedCreateAssessment = () => {
   return <Navigate to="/assessments" replace />;
 };
 
+// Role-based Submission Review Wrapper
+const RoleBasedSubmissionReview = () => {
+  const { user } = useAuth();
+  if (user?.role === 'rezulter') return <RezulterSubmissionReview />;
+  return <Navigate to="/assessments" replace />;
+};
+
 // Role-based Candidates Wrapper
 const RoleBasedCandidates = () => {
   const { user } = useAuth();
@@ -167,6 +175,7 @@ function App() {
               <Route path="/assessments/create" element={<PageTransition><RoleBasedCreateAssessment /></PageTransition>} />
               <Route path="/assessments/:id/edit" element={<PageTransition><RoleBasedCreateAssessment /></PageTransition>} />
               <Route path="/assessments/:id" element={<PageTransition><RezulterAssessmentDetails /></PageTransition>} />
+              <Route path="/assessments/:id/submissions/:candidateId" element={<PageTransition><RoleBasedSubmissionReview /></PageTransition>} />
               <Route path="/assessments/:id/take" element={<PageTransition><TakeAssessment /></PageTransition>} />
               <Route path="/assessments/:id/result" element={<PageTransition><AssessmentResult /></PageTransition>} />
               <Route path="/rezulters" element={<PageTransition><CandidateRezulters /></PageTransition>} />

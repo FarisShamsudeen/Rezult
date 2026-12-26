@@ -2,9 +2,10 @@ import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft, Clock, Users, Award, CheckCircle,
-  Trash2, Copy, Check, FileText, Edit2, Eye, X, Sparkles
+  Trash2, Copy, Check, FileText, Edit2, Eye
 } from 'lucide-react';
 import { assessmentService, type AssessmentStatus } from '../../services/assessment.service';
+import { ConfirmModal } from '../../components/modals/ConfirmModal';
 
 export function RezulterAssessmentDetails() {
   const { id } = useParams<{ id: string }>();
@@ -15,14 +16,8 @@ export function RezulterAssessmentDetails() {
   const [error, setError] = useState<string | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false);
   const [updatingStatus, setUpdatingStatus] = useState(false);
-
-  // Submission review & manual grading modal state
-  const [reviewLoading, setReviewLoading] = useState(false);
-  const [submissionDetails, setSubmissionDetails] = useState<any>(null);
-  const [gradeInputs, setGradeInputs] = useState<Record<string, { earnedMarks: number; feedback: string }>>({});
-  const [savingGrades, setSavingGrades] = useState(false);
-  const [autoGrading, setAutoGrading] = useState(false);
 
   useEffect(() => {
     if (!id) return;
@@ -61,72 +56,22 @@ export function RezulterAssessmentDetails() {
     }
   };
 
-  const handleDelete = async () => {
-    const confirm = window.confirm('Are you sure you want to permanently delete this assessment and its candidate responses?');
-    if (!confirm || !id) return;
+  const handleDelete = () => {
+    if (!id) return;
+    setIsDeleteConfirmOpen(true);
+  };
+
+  const confirmDelete = async () => {
+    if (!id) return;
 
     try {
       setIsDeleting(true);
       await assessmentService.deleteAssessment(id);
+      setIsDeleteConfirmOpen(false);
       navigate('/assessments');
     } catch (err: any) {
       alert(err.response?.data?.error || err.response?.data?.message || 'Failed to delete assessment');
       setIsDeleting(false);
-    }
-  };
-
-  const openSubmissionReview = async (candidateUserId: string) => {
-    if (!id || !candidateUserId) return;
-    try {
-      setReviewLoading(true);
-      const res = await assessmentService.getSubmissionDetails(id, candidateUserId);
-      const details = res.data;
-      setSubmissionDetails(details);
-      const initial: Record<string, { earnedMarks: number; feedback: string }> = {};
-      (details.answers || []).forEach((a: any) => {
-        initial[a.questionId] = {
-          earnedMarks: a.earnedMarks ?? 0,
-          feedback: a.feedback || '',
-        };
-      });
-      setGradeInputs(initial);
-    } catch (err: any) {
-      alert(err.response?.data?.error || 'Failed to load submission');
-    } finally {
-      setReviewLoading(false);
-    }
-  };
-
-  const handleSaveGrades = async () => {
-    if (!id || !submissionDetails) return;
-    try {
-      setSavingGrades(true);
-      const grades = Object.entries(gradeInputs).map(([questionId, val]) => ({
-        questionId,
-        earnedMarks: Number(val.earnedMarks) || 0,
-        feedback: val.feedback,
-      }));
-      await assessmentService.gradeSubmission(id, submissionDetails.candidate.id, grades);
-      setSubmissionDetails(null);
-      await loadDetails();
-    } catch (err: any) {
-      alert(err.response?.data?.error || 'Failed to save grades');
-    } finally {
-      setSavingGrades(false);
-    }
-  };
-
-  const handleAutoEvaluateRag = async () => {
-    if (!id || !submissionDetails) return;
-    try {
-      setAutoGrading(true);
-      await assessmentService.autoEvaluateSubmission(id, submissionDetails.candidate.id);
-      await openSubmissionReview(submissionDetails.candidate.id);
-      await loadDetails();
-    } catch (err: any) {
-      alert(err.response?.data?.error || 'Failed to run AI/RAG evaluation');
-    } finally {
-      setAutoGrading(false);
     }
   };
 
@@ -310,9 +255,22 @@ export function RezulterAssessmentDetails() {
                   {results.map((r: any) => (
                     <tr key={r._id} className="hover:bg-white/[0.02] transition-colors">
                       <td className="py-3 px-3">
-                        <div className="flex flex-col">
-                          <span className="font-bold text-white">{r.candidateName}</span>
-                          <span className="text-xs text-white/40">{r.candidateEmail}</span>
+                        <div className="flex items-center gap-3">
+                          {r.candidateProfileImage ? (
+                            <img
+                              src={r.candidateProfileImage}
+                              alt={r.candidateName}
+                              className="w-9 h-9 rounded-full object-cover border border-[#00EBD5]/30 shrink-0"
+                            />
+                          ) : (
+                            <div className="w-9 h-9 rounded-full bg-gradient-to-br from-[#00EBD5]/20 to-[#0072FF]/20 border border-white/10 flex items-center justify-center text-xs font-bold text-[#00EBD5] shrink-0">
+                              {(r.candidateName || 'C').slice(0, 2).toUpperCase()}
+                            </div>
+                          )}
+                          <div className="flex flex-col min-w-0">
+                            <span className="font-bold text-white truncate">{r.candidateName}</span>
+                            <span className="text-xs text-white/40 truncate">{r.candidateEmail}</span>
+                          </div>
                         </div>
                       </td>
                       <td className="py-3 px-3 font-bold text-white">
@@ -334,8 +292,7 @@ export function RezulterAssessmentDetails() {
                       </td>
                       <td className="py-3 px-3 text-right">
                         <button
-                          onClick={() => openSubmissionReview(r.userId)}
-                          disabled={reviewLoading}
+                          onClick={() => navigate(`/assessments/${id}/submissions/${r.userId}`)}
                           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#00EBD5]/10 hover:bg-[#00EBD5]/20 text-[#00EBD5] text-xs font-bold transition-colors"
                         >
                           <Eye className="w-3.5 h-3.5" />
@@ -370,127 +327,18 @@ export function RezulterAssessmentDetails() {
         </div>
       </div>
 
-      {/* Submission Review & Manual Grading Modal */}
-      {submissionDetails && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-[#12181C] border border-white/10 rounded-3xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
-            <div className="flex items-center justify-between px-6 py-4 border-b border-white/10">
-              <div>
-                <h2 className="text-lg font-bold text-white">{submissionDetails.candidate.name}</h2>
-                <p className="text-xs text-white/50">
-                  {submissionDetails.candidate.email} • Score: {submissionDetails.score}/{submissionDetails.totalPossibleMarks} ({submissionDetails.percentage}%) • Tab switches: {submissionDetails.tabSwitches}
-                </p>
-              </div>
-              <button
-                onClick={() => setSubmissionDetails(null)}
-                className="w-8 h-8 rounded-lg bg-white/5 hover:bg-white/10 flex items-center justify-center text-white/70"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="flex-1 overflow-y-auto p-6 flex flex-col gap-5 custom-scrollbar">
-              {(submissionDetails.answers || []).map((ans: any, idx: number) => (
-                <div key={ans.questionId} className="bg-[#1A2328] border border-white/5 rounded-2xl p-5 flex flex-col gap-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold uppercase text-[#00EBD5]">
-                      Q{idx + 1} • {ans.questionType.replace('_', ' ')}
-                    </span>
-                    <span className="text-xs font-bold text-white/60">Max: {ans.maxMarks} pts</span>
-                  </div>
-
-                  <p className="text-white text-sm font-medium">{ans.questionText}</p>
-
-                  <div className="bg-[#12181C] rounded-xl p-3 border border-white/5 text-sm text-white/80">
-                    <span className="text-[11px] uppercase font-bold text-white/40 block mb-1">Candidate Answer</span>
-                    {ans.questionType === 'mcq' && (ans.userMCQAnswer?.length ? ans.userMCQAnswer.join(', ') : '(No selection)')}
-                    {ans.questionType === 'one_word' && (ans.userOneWordAnswer || '(No answer)')}
-                    {ans.questionType === 'descriptive' && (
-                      <p className="whitespace-pre-wrap">{ans.userDescriptiveAnswer || '(No response)'}</p>
-                    )}
-                  </div>
-
-                  {ans.referenceAnswer && (
-                    <div className="text-xs text-white/60">
-                      <span className="font-bold text-[#00EBD5]">Reference: </span>
-                      {ans.referenceAnswer}
-                    </div>
-                  )}
-
-                  <div className="flex flex-col sm:flex-row gap-3 pt-2 border-t border-white/5">
-                    <div className="w-full sm:w-36">
-                      <label className="block text-[10px] uppercase font-bold text-white/40 mb-1">
-                        Marks (0 - {ans.maxMarks})
-                      </label>
-                      <input
-                        type="number"
-                        min={0}
-                        max={ans.maxMarks}
-                        value={gradeInputs[ans.questionId]?.earnedMarks ?? 0}
-                        onChange={(e) =>
-                          setGradeInputs((prev) => ({
-                            ...prev,
-                            [ans.questionId]: {
-                              ...prev[ans.questionId],
-                              earnedMarks: Number(e.target.value),
-                            },
-                          }))
-                        }
-                        className="w-full bg-[#12181C] border border-white/10 rounded-lg px-3 py-2 text-white text-sm font-bold"
-                      />
-                    </div>
-                    <div className="flex-1">
-                      <label className="block text-[10px] uppercase font-bold text-white/40 mb-1">Feedback</label>
-                      <input
-                        type="text"
-                        value={gradeInputs[ans.questionId]?.feedback || ''}
-                        onChange={(e) =>
-                          setGradeInputs((prev) => ({
-                            ...prev,
-                            [ans.questionId]: {
-                              ...prev[ans.questionId],
-                              feedback: e.target.value,
-                            },
-                          }))
-                        }
-                        placeholder="Optional evaluator feedback..."
-                        className="w-full bg-[#12181C] border border-white/10 rounded-lg px-3 py-2 text-white text-sm"
-                      />
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <div className="flex items-center justify-between gap-3 px-6 py-4 border-t border-white/10 bg-[#0E1317]">
-              <button
-                onClick={handleAutoEvaluateRag}
-                disabled={autoGrading}
-                className="px-4 py-2.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 text-xs font-bold flex items-center gap-1.5 disabled:opacity-50"
-              >
-                <Sparkles className="w-3.5 h-3.5" />
-                {autoGrading ? 'Evaluating...' : 'AI / RAG Auto-Grade'}
-              </button>
-              <div className="flex items-center gap-3">
-                <button
-                  onClick={() => setSubmissionDetails(null)}
-                  className="px-5 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-white/70 text-xs font-bold"
-                >
-                  Cancel
-                </button>
-                <button
-                  onClick={handleSaveGrades}
-                  disabled={savingGrades}
-                  className="px-6 py-2.5 rounded-xl bg-[#00EBD5] hover:brightness-110 text-black text-xs font-bold disabled:opacity-50"
-                >
-                  {savingGrades ? 'Saving...' : 'Save & Finalize Grade'}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
       </div>
+
+      <ConfirmModal
+        isOpen={isDeleteConfirmOpen}
+        onClose={() => setIsDeleteConfirmOpen(false)}
+        onConfirm={confirmDelete}
+        title="Delete Assessment?"
+        message="Are you sure you want to permanently delete this assessment and all candidate responses? This action cannot be undone."
+        confirmLabel="Delete"
+        variant="danger"
+        loading={isDeleting}
+      />
     </div>
   );
 }

@@ -92,6 +92,9 @@ export interface SubmitAssessmentPayload {
   answers: SubmitAnswerPayload[];
   timeSpentSeconds?: number;
   tabSwitches?: number;
+  proctoringStrikes?: number;
+  proctoringViolations?: string[];
+  terminatedForProctoring?: boolean;
 }
 
 export interface AssessmentResultBreakdown {
@@ -102,6 +105,9 @@ export interface AssessmentResultBreakdown {
   totalPossibleMarks: number | null;
   percentage: number | null;
   status: 'PASSED' | 'FAILED' | 'PENDING';
+  proctoringStrikes?: number;
+  proctoringViolations?: string[];
+  terminatedForProctoring?: boolean;
   submittedAt: string;
   review: {
     questionId: string;
@@ -133,7 +139,14 @@ export const assessmentService = {
     invalidateCache('rezulter:');
     return response.data;
   },
-  getAllAssessments: async (params?: { page?: number; limit?: number; search?: string }) => {
+  getAllAssessments: async (params?: {
+    page?: number;
+    limit?: number;
+    search?: string;
+    status?: string;
+    sortField?: string;
+    sortOrder?: 'asc' | 'desc';
+  }) => {
     const response = await api.get('/assessments', { params });
     return response.data;
   },
