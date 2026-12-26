@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Send } from 'lucide-react';
 import { supportService, type SupportTicketItem, type TicketStatus } from '../../services/support.service';
+import { NotificationBell } from '../../components/common/NotificationBell';
 
 export function SuperAdminReports() {
   const [activeTab, setActiveTab] = useState<'rezulter' | 'candidate'>('rezulter');
@@ -70,18 +71,19 @@ export function SuperAdminReports() {
   };
 
   return (
-    <div className="flex flex-col w-full h-full p-8 overflow-hidden">
+    <div className="flex flex-col w-full h-full p-4 sm:p-6 lg:p-8 overflow-y-auto lg:overflow-hidden">
       {/* Top Header */}
-      <header className="flex items-center justify-between mb-8 shrink-0">
-        <h1 className="text-[26px] font-bold text-white tracking-wide">
+      <header className="flex items-center justify-between mb-6 lg:mb-8 shrink-0">
+        <h1 className="text-[22px] sm:text-[26px] font-bold text-white tracking-wide">
           Reports
         </h1>
+        <NotificationBell />
       </header>
 
       {/* Main Layout Container */}
-      <div className="flex flex-1 gap-6 min-h-0">
+      <div className="flex flex-col lg:flex-row flex-1 gap-6 min-h-0">
         {/* Left Pane - List */}
-        <div className="w-[380px] flex flex-col shrink-0">
+        <div className="w-full lg:w-[360px] xl:w-[380px] flex flex-col shrink-0 max-h-[42vh] lg:max-h-none">
           {/* Tabs */}
           <div className="flex items-center bg-[#161D27] p-1.5 rounded-xl border border-white/5 mb-6">
             <button

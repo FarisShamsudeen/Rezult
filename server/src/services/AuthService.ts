@@ -222,11 +222,22 @@ export class AuthService implements IAuthService {
       throw new Error('Failed to retrieve or create user');
     }
 
+    if (!user.isEmailVerified) {
+      user.isEmailVerified = true;
+      if (picture && !user.profileImage) {
+        user.profileImage = picture as string;
+      }
+      await user.save();
+    }
+
     if (user.isActive === false) {
       throw new Error('ACCOUNT_BLOCKED');
     }
 
-    const { accessToken, refreshToken } = generateTokens(user, role);
+    const actualRole = ('role' in user ? (user as unknown as Record<string, unknown>).role as string : role)
+      ? ('role' in user ? (user as unknown as Record<string, unknown>).role as string : role).toLowerCase()
+      : role;
+    const { accessToken, refreshToken } = generateTokens(user, actualRole);
     const userDTO = role === UserRole.CANDIDATE ? mapToCandidateDTO(user as ICandidate) : mapToRezulterDTO(user as IRezulter);
     return { token: accessToken, refreshToken, user: userDTO };
   }
@@ -332,7 +343,7 @@ export class AuthService implements IAuthService {
       : mapToRezulterDTO(user as IRezulter);
   }
 
-  async updateProfile(id: string, role: string, data: { name: string; phoneNumber?: string }) {
+  async updateProfile(id: string, role: string, data: { name: string; phoneNumber?: string; profileImage?: string }) {
     const Repository = role === UserRole.CANDIDATE ? this.#candidateRepository : this.#rezulterRepository;
     const user = await Repository.findById(id);
     if (!user) {
@@ -342,6 +353,9 @@ export class AuthService implements IAuthService {
     user.name = data.name.trim();
     if (data.phoneNumber !== undefined) {
       user.phoneNumber = data.phoneNumber.trim();
+    }
+    if (data.profileImage !== undefined) {
+      user.profileImage = data.profileImage || undefined;
     }
     await user.save();
 

@@ -72,19 +72,33 @@ export class AssessmentService {
     return newAssessment;
   }
 
-  async getAllAssessmentsByRezulter(rezulterId: string, options: { page: number; limit: number; search: string }) {
-    const { page, limit, search } = options;
+  async getAllAssessmentsByRezulter(
+    rezulterId: string,
+    options: { page: number; limit: number; search: string; status?: string; sortField?: string; sortOrder?: 'asc' | 'desc' }
+  ) {
+    const { page, limit, search, status, sortField = 'createdAt', sortOrder = 'desc' } = options;
     const query: any = { rezulterId: new Types.ObjectId(rezulterId) };
-    
+
     if (search) {
-      query.title = { $regex: search, $options: 'i' };
+      query.$or = [
+        { title: { $regex: search, $options: 'i' } },
+        { inviteToken: { $regex: search, $options: 'i' } },
+      ];
     }
+
+    if (status && status !== 'ALL') {
+      query.status = status.toLowerCase();
+    }
+
+    const allowedSortFields = new Set(['createdAt', 'scheduledStartTime', 'title', 'durationInMinutes']);
+    const safeSortField = allowedSortFields.has(sortField) ? sortField : 'createdAt';
+    const sortDir = sortOrder === 'asc' ? 1 : -1;
 
     const skip = (page - 1) * limit;
 
     const [assessments, totalItems] = await Promise.all([
       (this.assessmentRepository as any).model.find(query)
-        .sort({ createdAt: -1 })
+        .sort({ [safeSortField]: sortDir })
         .skip(skip)
         .limit(limit),
       (this.assessmentRepository as any).model.countDocuments(query)
@@ -230,10 +244,14 @@ export class AssessmentService {
         userId: (r.userId as any)?._id?.toString() || r.userId?.toString(),
         candidateName: (r.userId as any)?.name || 'Candidate',
         candidateEmail: (r.userId as any)?.email || '',
+        candidateProfileImage: (r.userId as any)?.profileImage,
         score: r.score,
         status: r.status,
         timeSpentSeconds: r.timeSpentSeconds ?? 0,
         tabSwitches: r.tabSwitches ?? 0,
+        proctoringStrikes: r.proctoringStrikes ?? 0,
+        proctoringViolations: r.proctoringViolations ?? [],
+        terminatedForProctoring: r.terminatedForProctoring ?? false,
         submittedAt: r.submittedAt
       }))
     };
@@ -319,7 +337,7 @@ export class AssessmentService {
         userId: new Types.ObjectId(candidateUserId),
         status: { $ne: 'IN_PROGRESS' }
       })
-      .populate('userId', 'name email');
+      .populate('userId', 'name email profileImage');
 
     if (!result) {
       throw new Error('Submission not found');
@@ -337,7 +355,8 @@ export class AssessmentService {
       candidate: {
         id: (result.userId as any)?._id?.toString() || candidateUserId,
         name: (result.userId as any)?.name || 'Candidate',
-        email: (result.userId as any)?.email || ''
+        email: (result.userId as any)?.email || '',
+        profileImage: (result.userId as any)?.profileImage
       },
       score: result.score,
       totalPossibleMarks,
@@ -345,6 +364,12 @@ export class AssessmentService {
       status: result.status,
       timeSpentSeconds: result.timeSpentSeconds ?? 0,
       tabSwitches: result.tabSwitches ?? 0,
+      proctoringStrikes: result.proctoringStrikes ?? 0,
+      proctoringViolations: result.proctoringViolations ?? [],
+      terminatedForProctoring: result.terminatedForProctoring ?? false,
+      aiAutoGraded: result.aiAutoGraded ?? false,
+      humanVerified: result.humanVerified ?? false,
+      humanVerifiedAt: result.humanVerifiedAt,
       submittedAt: result.submittedAt,
       answers: questions.map(q => {
         const resp = responseMap.get(q._id.toString());
@@ -417,10 +442,18 @@ export class AssessmentService {
 
     const passingThreshold = assessment.passingThreshold ?? 40;
     const percentage = totalPossibleMarks > 0 ? Math.round((totalScore / totalPossibleMarks) * 100) : 0;
-    const newStatus = hasPendingDescriptive ? 'PENDING' : (percentage >= passingThreshold ? 'PASSED' : 'FAILED');
+    const newStatus = result.terminatedForProctoring
+      ? 'FAILED'
+      : hasPendingDescriptive
+        ? 'PENDING'
+        : percentage >= passingThreshold
+          ? 'PASSED'
+          : 'FAILED';
 
     result.score = totalScore;
     result.status = newStatus;
+    result.humanVerified = true;
+    result.humanVerifiedAt = now;
     await result.save();
 
     await this.notificationService.createNotification({
@@ -484,25 +517,17 @@ export class AssessmentService {
 
     const totalPossibleMarks = questions.reduce((sum, q) => sum + (q.maxMarks || 0), 0);
     const totalScore = responses.reduce((sum, r) => sum + (r.ragEvaluation?.earnedMarks ?? 0), 0);
-    const passingThreshold = assessment.passingThreshold ?? 40;
     const percentage = totalPossibleMarks > 0 ? Math.round((totalScore / totalPossibleMarks) * 100) : 0;
-    const newStatus = percentage >= passingThreshold ? 'PASSED' : 'FAILED';
 
+    // AI/RAG auto-grading populates suggested scores & feedback, but keeps status PENDING until human verification
     result.score = totalScore;
-    result.status = newStatus;
+    result.status = result.terminatedForProctoring ? 'FAILED' : 'PENDING';
+    result.aiAutoGraded = true;
+    result.humanVerified = false;
+    result.humanVerifiedAt = undefined;
     await result.save();
 
-    await this.notificationService.createNotification({
-      recipientId: candidateUserId,
-      recipientType: 'CANDIDATE',
-      title: 'Assessment Auto-Evaluated',
-      message: `Your submission for "${assessment.title}" was evaluated (${newStatus}: ${totalScore}/${totalPossibleMarks}).`,
-      type: 'RESULT_RELEASED',
-      relatedType: 'EXAM',
-      relatedId: assessmentId,
-    }).catch(() => {});
-
-    return { score: totalScore, totalPossibleMarks, percentage, status: newStatus };
+    return { score: totalScore, totalPossibleMarks, percentage, status: result.status };
   }
 
   async deleteAssessment(assessmentId: string, rezulterId: string) {
@@ -524,12 +549,64 @@ export class AssessmentService {
     return { success: true };
   }
 
+  private async finalizeTimedOutAttempt(
+    assessment: IAssessment,
+    attempt: IAssessmentResult,
+    userId: string,
+    now: Date = new Date(),
+    elapsedSeconds?: number
+  ) {
+    const startedAt = attempt.startedAt ? new Date(attempt.startedAt) : now;
+    const totalDurationSeconds = (assessment.durationInMinutes || 30) * 60;
+    const finalElapsed = elapsedSeconds ?? Math.max(totalDurationSeconds, Math.floor((now.getTime() - startedAt.getTime()) / 1000));
+
+    attempt.score = 0;
+    attempt.status = 'FAILED';
+    attempt.submittedAt = now;
+    attempt.timeSpentSeconds = finalElapsed;
+    await attempt.save();
+
+    if (assessment.rezulterId) {
+      await this.rezulterRepository.addCandidateToWorkspace(
+        assessment.rezulterId,
+        new Types.ObjectId(userId)
+      );
+      await this.notificationService.createNotification({
+        recipientId: assessment.rezulterId.toString(),
+        recipientType: 'REZULTER',
+        title: 'Assessment Timed Out',
+        message: `A candidate's attempt for "${assessment.title}" exceeded the time limit and was marked FAILED.`,
+        type: 'EXAM_SUBMITTED',
+        relatedType: 'EXAM',
+        relatedId: assessment._id.toString(),
+      }).catch(() => {});
+    }
+
+    return attempt;
+  }
+
   /**
    * For Candidates: List assessments visible to this candidate
    * (public active assessments, active assessments from linked rezulters, or already attempted assessments)
    */
   async getAvailableAssessmentsForCandidate(userId: string) {
     const candidateObjectId = new Types.ObjectId(userId);
+    const now = new Date();
+
+    // Auto-finalize any expired IN_PROGRESS attempts for this candidate
+    const inProgressAttempts = await (this.assessmentResultRepository as any).model
+      .find({ userId: candidateObjectId, status: 'IN_PROGRESS' })
+      .populate('assessmentId');
+
+    for (const attempt of inProgressAttempts) {
+      const assess = attempt.assessmentId as IAssessment | null;
+      if (!assess || !attempt.startedAt) continue;
+      const expiryTime = new Date(attempt.startedAt).getTime() + ((assess.durationInMinutes || 30) * 60_000);
+      if (now.getTime() >= expiryTime) {
+        await this.finalizeTimedOutAttempt(assess, attempt, userId, now);
+      }
+    }
+
     const [results, linkedRezulters] = await Promise.all([
       this.assessmentResultRepository.findByUser(userId),
       this.rezulterRepository.findByCandidateId(candidateObjectId)
@@ -656,6 +733,14 @@ export class AssessmentService {
     const elapsedSeconds = Math.floor((now.getTime() - startedAt.getTime()) / 1000);
     const remainingSeconds = Math.max(0, totalDurationSeconds - elapsedSeconds);
 
+    if (remainingSeconds <= 0) {
+      const finalized = await this.finalizeTimedOutAttempt(assessment, attempt, userId, now, elapsedSeconds);
+      return {
+        alreadySubmitted: true,
+        result: finalized
+      };
+    }
+
     const rawQuestions = await this.questionRepository.findByAssessmentId(assessmentId);
     const orderedQuestions = assessment.isQuestionsInOrder
       ? rawQuestions
@@ -714,11 +799,24 @@ export class AssessmentService {
       : (submission.timeSpentSeconds ?? 0);
 
     const maxAllowedSeconds = (assessment.durationInMinutes * 60) + 120; // 2-minute network grace window
+    const questions = await this.questionRepository.findByAssessmentId(assessmentId);
+
     if (existingResult?.startedAt && serverElapsedSeconds > maxAllowedSeconds) {
-      throw new Error('Assessment time limit exceeded');
+      const finalized = await this.finalizeTimedOutAttempt(assessment, existingResult, userId, now, serverElapsedSeconds);
+      const totalPossibleMarks = questions.reduce((sum, q) => sum + (q.maxMarks || 0), 0);
+      const isImmediateResult = assessment.isImmediateResult ?? true;
+      return {
+        resultId: finalized._id,
+        isImmediateResult,
+        score: isImmediateResult ? 0 : null,
+        totalPossibleMarks: isImmediateResult ? totalPossibleMarks : null,
+        percentage: isImmediateResult ? 0 : null,
+        status: 'FAILED' as const,
+        submittedAt: now,
+        timeExceeded: true
+      };
     }
 
-    const questions = await this.questionRepository.findByAssessmentId(assessmentId);
     const questionMap = new Map(questions.map(q => [q._id.toString(), q]));
 
     let totalScore = 0;
@@ -804,7 +902,12 @@ export class AssessmentService {
 
     const passingThreshold = assessment.passingThreshold ?? 40;
     const percentage = totalPossibleScore > 0 ? Math.round((totalScore / totalPossibleScore) * 100) : 0;
-    const status = hasDescriptiveQuestions ? 'PENDING' : (percentage >= passingThreshold ? 'PASSED' : 'FAILED');
+    const terminatedForProctoring = Boolean(submission.terminatedForProctoring);
+    const status = terminatedForProctoring
+      ? 'FAILED'
+      : hasDescriptiveQuestions
+        ? 'PENDING'
+        : (percentage >= passingThreshold ? 'PASSED' : 'FAILED');
 
     let savedResult: IAssessmentResult;
     if (existingResult) {
@@ -813,6 +916,9 @@ export class AssessmentService {
       existingResult.submittedAt = now;
       existingResult.timeSpentSeconds = serverElapsedSeconds;
       existingResult.tabSwitches = submission.tabSwitches ?? 0;
+      existingResult.proctoringStrikes = submission.proctoringStrikes ?? 0;
+      existingResult.proctoringViolations = submission.proctoringViolations ?? [];
+      existingResult.terminatedForProctoring = terminatedForProctoring;
       savedResult = await existingResult.save();
     } else {
       savedResult = await this.assessmentResultRepository.create({
@@ -823,7 +929,10 @@ export class AssessmentService {
         startedAt,
         submittedAt: now,
         timeSpentSeconds: serverElapsedSeconds,
-        tabSwitches: submission.tabSwitches ?? 0
+        tabSwitches: submission.tabSwitches ?? 0,
+        proctoringStrikes: submission.proctoringStrikes ?? 0,
+        proctoringViolations: submission.proctoringViolations ?? [],
+        terminatedForProctoring
       });
     }
 
@@ -878,6 +987,9 @@ export class AssessmentService {
         totalPossibleMarks: null,
         percentage: null,
         status: 'PENDING' as const,
+        proctoringStrikes: result.proctoringStrikes ?? 0,
+        proctoringViolations: result.proctoringViolations ?? [],
+        terminatedForProctoring: result.terminatedForProctoring ?? false,
         submittedAt: result.submittedAt,
         review: []
       };
@@ -919,6 +1031,12 @@ export class AssessmentService {
       totalPossibleMarks,
       percentage,
       status: result.status,
+      proctoringStrikes: result.proctoringStrikes ?? 0,
+      proctoringViolations: result.proctoringViolations ?? [],
+      terminatedForProctoring: result.terminatedForProctoring ?? false,
+      aiAutoGraded: result.aiAutoGraded ?? false,
+      humanVerified: result.humanVerified ?? false,
+      humanVerifiedAt: result.humanVerifiedAt,
       submittedAt: result.submittedAt,
       review
     };

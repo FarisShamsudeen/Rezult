@@ -1,4 +1,5 @@
 import { api } from './api';
+import { invalidateCache } from '../utils/queryCache';
 
 export interface CreateQuestionDTO {
   questionType: 'mcq' | 'one_word' | 'descriptive';
@@ -38,6 +39,8 @@ export interface CandidateAssessmentItem {
   title: string;
   description?: string;
   durationInMinutes: number;
+  scheduledStartTime?: string | null;
+  scheduledEndTime?: string | null;
   inviteToken: string;
   rezulter: string;
   status: string;
@@ -89,6 +92,9 @@ export interface SubmitAssessmentPayload {
   answers: SubmitAnswerPayload[];
   timeSpentSeconds?: number;
   tabSwitches?: number;
+  proctoringStrikes?: number;
+  proctoringViolations?: string[];
+  terminatedForProctoring?: boolean;
 }
 
 export interface AssessmentResultBreakdown {
@@ -99,6 +105,9 @@ export interface AssessmentResultBreakdown {
   totalPossibleMarks: number | null;
   percentage: number | null;
   status: 'PASSED' | 'FAILED' | 'PENDING';
+  proctoringStrikes?: number;
+  proctoringViolations?: string[];
+  terminatedForProctoring?: boolean;
   submittedAt: string;
   review: {
     questionId: string;
@@ -127,9 +136,17 @@ export const assessmentService = {
   },
   createAssessment: async (data: CreateAssessmentDTO) => {
     const response = await api.post('/assessments', data);
+    invalidateCache('rezulter:');
     return response.data;
   },
-  getAllAssessments: async (params?: { page?: number; limit?: number; search?: string }) => {
+  getAllAssessments: async (params?: {
+    page?: number;
+    limit?: number;
+    search?: string;
+    status?: string;
+    sortField?: string;
+    sortOrder?: 'asc' | 'desc';
+  }) => {
     const response = await api.get('/assessments', { params });
     return response.data;
   },
@@ -139,10 +156,12 @@ export const assessmentService = {
   },
   updateAssessment: async (id: string, data: Partial<CreateAssessmentDTO>) => {
     const response = await api.put(`/assessments/${id}`, data);
+    invalidateCache('rezulter:');
     return response.data;
   },
   updateAssessmentStatus: async (id: string, status: AssessmentStatus) => {
     const response = await api.patch(`/assessments/${id}/status`, { status });
+    invalidateCache('rezulter:');
     return response.data;
   },
   getSubmissionDetails: async (assessmentId: string, userId: string) => {
@@ -155,14 +174,17 @@ export const assessmentService = {
     grades: { questionId: string; earnedMarks: number; feedback?: string }[]
   ) => {
     const response = await api.patch(`/assessments/${assessmentId}/submissions/${userId}/grade`, { grades });
+    invalidateCache('rezulter:');
     return response.data;
   },
   autoEvaluateSubmission: async (assessmentId: string, userId: string) => {
     const response = await api.post(`/assessments/${assessmentId}/submissions/${userId}/auto-evaluate`);
+    invalidateCache('rezulter:');
     return response.data;
   },
   deleteAssessment: async (id: string) => {
     const response = await api.delete(`/assessments/${id}`);
+    invalidateCache('rezulter:');
     return response.data;
   },
 
@@ -174,6 +196,7 @@ export const assessmentService = {
 
   joinByToken: async (token: string) => {
     const response = await api.get(`/assessments/join/${token}`);
+    invalidateCache('candidate:');
     return response.data;
   },
 
@@ -184,6 +207,7 @@ export const assessmentService = {
 
   submitAssessment: async (id: string, payload: SubmitAssessmentPayload) => {
     const response = await api.post(`/assessments/${id}/submit`, payload);
+    invalidateCache('candidate:');
     return response.data;
   },
 

@@ -8,6 +8,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { SelectQuestionTypeModal } from '../../components/modals/SelectQuestionTypeModal';
 import { QuestionModal } from '../../components/modals/QuestionModal';
 import { PremiumFeatureModal } from '../../components/modals/PremiumFeatureModal';
+import { ConfirmModal } from '../../components/modals/ConfirmModal';
 import { assessmentService, type CreateQuestionDTO, type CreateAssessmentDTO, type AssessmentStatus } from '../../services/assessment.service';
 import { subscriptionService } from '../../services/subscription.service';
 
@@ -32,6 +33,7 @@ export function RezulterCreateAssessment() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isLoadingEdit, setIsLoadingEdit] = useState(isEditMode);
   const [isPremiumModalOpen, setIsPremiumModalOpen] = useState(false);
+  const [questionIndexToDelete, setQuestionIndexToDelete] = useState<number | null>(null);
 
   const [formData, setFormData] = useState<CreateAssessmentDTO>({
     title: 'Full Stack Engineering Evaluation',
@@ -139,13 +141,16 @@ export function RezulterCreateAssessment() {
       alert('An assessment must have at least one question.');
       return;
     }
-    const confirmDelete = window.confirm('Are you sure you want to delete this question?');
-    if (confirmDelete) {
-      setFormData(prev => ({
-        ...prev,
-        questions: prev.questions.filter((_, i) => i !== index)
-      }));
-    }
+    setQuestionIndexToDelete(index);
+  };
+
+  const confirmDeleteQuestion = () => {
+    if (questionIndexToDelete === null) return;
+    setFormData(prev => ({
+      ...prev,
+      questions: prev.questions.filter((_, i) => i !== questionIndexToDelete)
+    }));
+    setQuestionIndexToDelete(null);
   };
 
   const handleSaveQuestion = (question: CreateQuestionDTO) => {
@@ -239,7 +244,7 @@ export function RezulterCreateAssessment() {
   }
 
   return (
-    <div className="flex flex-col gap-8 w-full max-w-[1200px] mx-auto h-full overflow-y-auto pr-4 custom-scrollbar pb-12">
+    <div className="flex flex-col gap-6 sm:gap-8 w-full max-w-[1200px] mx-auto h-full overflow-y-auto pr-1 sm:pr-4 custom-scrollbar pb-12">
       {/* Header */}
       <header className="flex flex-col md:flex-row md:items-center justify-between gap-6 pt-2">
         <div>
@@ -253,10 +258,10 @@ export function RezulterCreateAssessment() {
       </header>
 
       {/* Tabs */}
-      <div className="flex items-center gap-8 border-b border-white/5 pb-4 mt-2">
+      <div className="shrink-0 flex items-center gap-4 sm:gap-8 border-b border-white/10 mt-2 overflow-x-auto custom-scrollbar whitespace-nowrap">
         <button
           onClick={() => setActiveTab('parameters')}
-          className={`flex items-center gap-2 text-[14px] font-bold pb-4 -mb-[17px] border-b-2 transition-all ${
+          className={`shrink-0 flex items-center gap-2 text-[14px] font-bold py-3 border-b-2 transition-all ${
             activeTab === 'parameters' ? 'text-[#00EBD5] border-[#00EBD5]' : 'text-white/40 border-transparent hover:text-white/70'
           }`}
         >
@@ -265,7 +270,7 @@ export function RezulterCreateAssessment() {
         </button>
         <button
           onClick={() => setActiveTab('question_bank')}
-          className={`flex items-center gap-2 text-[14px] font-bold pb-4 -mb-[17px] border-b-2 transition-all ${
+          className={`shrink-0 flex items-center gap-2 text-[14px] font-bold py-3 border-b-2 transition-all ${
             activeTab === 'question_bank' ? 'text-[#00EBD5] border-[#00EBD5]' : 'text-white/40 border-transparent hover:text-white/70'
           }`}
         >
@@ -274,7 +279,7 @@ export function RezulterCreateAssessment() {
         </button>
         <button
           onClick={() => setActiveTab('preview')}
-          className={`flex items-center gap-2 text-[14px] font-bold pb-4 -mb-[17px] border-b-2 transition-all ${
+          className={`shrink-0 flex items-center gap-2 text-[14px] font-bold py-3 border-b-2 transition-all ${
             activeTab === 'preview' ? 'text-[#00EBD5] border-[#00EBD5]' : 'text-white/40 border-transparent hover:text-white/70'
           }`}
         >
@@ -709,6 +714,16 @@ export function RezulterCreateAssessment() {
         isOpen={isPremiumModalOpen}
         onClose={() => setIsPremiumModalOpen(false)}
         onContinue={handlePremiumPlanContinue}
+      />
+
+      <ConfirmModal
+        isOpen={questionIndexToDelete !== null}
+        onClose={() => setQuestionIndexToDelete(null)}
+        onConfirm={confirmDeleteQuestion}
+        title="Delete Question?"
+        message="Are you sure you want to remove this question from the assessment?"
+        confirmLabel="Delete"
+        variant="danger"
       />
     </div>
   );

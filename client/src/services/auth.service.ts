@@ -46,7 +46,7 @@ export const authService = {
     return response.data;
   },
 
-  async updateProfile(data: { name: string; phoneNumber?: string }) {
+  async updateProfile(data: { name: string; phoneNumber?: string; profileImage?: string }) {
     const response = await api.patch('/auth/profile', data);
     return response.data;
   },

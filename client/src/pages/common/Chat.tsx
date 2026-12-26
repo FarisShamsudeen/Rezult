@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Send, MessageSquare, User } from 'lucide-react';
+import { Send, MessageSquare, User, ArrowLeft } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { chatService, type ChatContact, type ChatMessageItem } from '../../services/chat.service';
 import { getSocket } from '../../services/socket';
@@ -12,6 +12,7 @@ export function Chat() {
 
   const [contacts, setContacts] = useState<ChatContact[]>([]);
   const [selectedContact, setSelectedContact] = useState<ChatContact | null>(null);
+  const [mobileShowChat, setMobileShowChat] = useState(() => Boolean(initialPeerId));
   const [messages, setMessages] = useState<ChatMessageItem[]>([]);
   const [text, setText] = useState('');
   const [loadingContacts, setLoadingContacts] = useState(true);
@@ -99,15 +100,15 @@ export function Chat() {
   };
 
   return (
-    <div className="flex flex-col w-full max-w-[1400px] mx-auto h-full overflow-hidden pb-6 pr-6">
-      <header className="mb-6 pt-2">
-        <h1 className="text-[26px] font-bold text-white tracking-wide">Messages</h1>
-        <p className="text-white/50 text-sm">Real-time communication between candidates and rezulters.</p>
+    <div className="flex flex-col w-full max-w-[1400px] mx-auto h-full overflow-hidden pb-2 sm:pb-6 pr-0 sm:pr-4 lg:pr-6">
+      <header className="mb-4 sm:mb-6 pt-1 sm:pt-2">
+        <h1 className="text-[22px] sm:text-[26px] font-bold text-white tracking-wide">Messages</h1>
+        <p className="text-white/50 text-xs sm:text-sm">Real-time communication between candidates and rezulters.</p>
       </header>
 
-      <div className="flex flex-1 gap-6 min-h-0">
+      <div className="flex flex-1 gap-4 lg:gap-6 min-h-0">
         {/* Contacts */}
-        <div className="w-72 sm:w-80 bg-[#12181C] border border-white/5 rounded-3xl p-4 flex flex-col shrink-0">
+        <div className={`${mobileShowChat ? 'hidden md:flex' : 'flex'} w-full md:w-72 lg:w-80 bg-[#12181C] border border-white/5 rounded-2xl sm:rounded-3xl p-4 flex-col shrink-0`}>
           <h2 className="text-xs font-bold uppercase tracking-widest text-white/40 px-3 mb-3">
             Contacts ({contacts.length})
           </h2>
@@ -122,16 +123,27 @@ export function Chat() {
               contacts.map((c) => (
                 <button
                   key={c.id}
-                  onClick={() => setSelectedContact(c)}
+                  onClick={() => {
+                    setSelectedContact(c);
+                    setMobileShowChat(true);
+                  }}
                   className={`w-full text-left p-3.5 rounded-2xl flex items-center gap-3 transition-colors ${
                     selectedContact?.id === c.id
                       ? 'bg-[#00EBD5]/10 border border-[#00EBD5]/30 text-white'
                       : 'hover:bg-white/5 text-white/70 border border-transparent'
                   }`}
                 >
-                  <div className="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center shrink-0">
-                    <User className="w-4 h-4 text-[#00EBD5]" />
-                  </div>
+                  {c.profileImage ? (
+                    <img
+                      src={c.profileImage}
+                      alt={c.name}
+                      className="w-10 h-10 rounded-full object-cover border border-[#00EBD5]/30 shrink-0"
+                    />
+                  ) : (
+                    <div className="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center shrink-0">
+                      <User className="w-4 h-4 text-[#00EBD5]" />
+                    </div>
+                  )}
                   <div className="min-w-0">
                     <div className="text-sm font-bold truncate">{c.name}</div>
                     <div className="text-[11px] text-white/40 truncate">{c.email}</div>
@@ -143,22 +155,41 @@ export function Chat() {
         </div>
 
         {/* Conversation */}
-        <div className="flex-1 bg-[#12181C] border border-white/5 rounded-3xl flex flex-col min-w-0 overflow-hidden">
+        <div className={`${mobileShowChat ? 'flex' : 'hidden md:flex'} flex-1 bg-[#12181C] border border-white/5 rounded-2xl sm:rounded-3xl flex-col min-w-0 overflow-hidden`}>
           {!selectedContact ? (
-            <div className="flex-1 flex flex-col items-center justify-center text-white/40 gap-2">
+            <div className="flex-1 flex flex-col items-center justify-center text-white/40 gap-2 p-6 text-center">
               <MessageSquare className="w-10 h-10 opacity-30" />
               <p className="text-sm">Select a contact to start chatting</p>
             </div>
           ) : (
             <>
-              <div className="px-6 py-4 border-b border-white/5 flex items-center justify-between">
-                <div>
-                  <h3 className="text-base font-bold text-white">{selectedContact.name}</h3>
+              <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-white/5 flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setMobileShowChat(false)}
+                  className="md:hidden w-8 h-8 rounded-lg bg-white/5 hover:bg-white/10 flex items-center justify-center text-white/80 shrink-0"
+                  aria-label="Back to contacts"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                </button>
+                {selectedContact.profileImage ? (
+                  <img
+                    src={selectedContact.profileImage}
+                    alt={selectedContact.name}
+                    className="w-10 h-10 rounded-full object-cover border border-[#00EBD5]/30 shrink-0"
+                  />
+                ) : (
+                  <div className="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center shrink-0">
+                    <User className="w-4 h-4 text-[#00EBD5]" />
+                  </div>
+                )}
+                <div className="min-w-0">
+                  <h3 className="text-base font-bold text-white truncate">{selectedContact.name}</h3>
                   <p className="text-xs text-white/40 capitalize">{selectedContact.role}</p>
                 </div>
               </div>
 
-              <div className="flex-1 overflow-y-auto p-6 space-y-4 custom-scrollbar">
+              <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 custom-scrollbar">
                 {messages.length === 0 ? (
                   <div className="text-center text-white/30 text-sm py-12">
                     No messages yet. Say hello!

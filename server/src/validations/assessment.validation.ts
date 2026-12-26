@@ -91,6 +91,9 @@ export const submitAssessmentSchema = z.object({
   ),
   timeSpentSeconds: z.number().min(0).optional(),
   tabSwitches: z.number().int().min(0).optional(),
+  proctoringStrikes: z.number().int().min(0).optional(),
+  proctoringViolations: z.array(z.string()).optional(),
+  terminatedForProctoring: z.boolean().optional(),
 });
 
 export const gradeSubmissionSchema = z.object({

@@ -1,15 +1,17 @@
 import { useState, useEffect } from 'react';
-import { Search, MoreVertical, Bell, Plus, Check, RefreshCw } from 'lucide-react';
+import { Search, MoreVertical, Plus, Check, RefreshCw, Copy, Power } from 'lucide-react';
 import { candidateService } from '../../services/candidate.service';
 import type { Candidate } from '../../services/candidate.service';
 import { ToggleStatusModal } from '../../components/modals/ToggleStatusModal';
 import { AddCandidateModal } from '../../components/modals/AddCandidateModal';
+import { NotificationBell } from '../../components/common/NotificationBell';
 
 export function SuperAdminCandidates() {
   const [activeTab, setActiveTab] = useState('All Status');
   const [candidates, setCandidates] = useState<Candidate[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [openMenu, setOpenMenu] = useState<{ item: Candidate; top: number; left: number } | null>(null);
   const [sortOption, setSortOption] = useState('createdAt_desc');
   const [isSortOpen, setIsSortOpen] = useState(false);
   const sortOptions = [
@@ -112,10 +114,13 @@ export function SuperAdminCandidates() {
   };
 
   return (
-    <div className="flex flex-col w-full h-full p-8 overflow-y-auto">
+    <div
+      className="flex flex-col w-full h-full p-4 sm:p-6 lg:p-8 overflow-y-auto"
+      onClick={() => openMenu && setOpenMenu(null)}
+    >
       {/* Header */}
-      <header className="flex items-center justify-between mb-8">
-        <h1 className="text-[26px] font-bold text-white tracking-wide">
+      <header className="flex flex-wrap items-center justify-between gap-4 mb-6 lg:mb-8">
+        <h1 className="text-[22px] sm:text-[26px] font-bold text-white tracking-wide">
           Candidate Management
         </h1>
         <div className="flex items-center gap-4">
@@ -126,9 +131,7 @@ export function SuperAdminCandidates() {
             <Plus className="w-5 h-5" />
             Add Candidate
           </button>
-          <button className="text-gray-400 hover:text-white transition-colors relative ml-2">
-            <Bell className="w-5 h-5" />
-          </button>
+          <NotificationBell />
         </div>
       </header>
 
@@ -293,13 +296,21 @@ export function SuperAdminCandidates() {
                   <tr key={cand.id} className="hover:bg-white/[0.02] transition-colors group">
                     <td className="py-4 px-6">
                       <div className="flex items-center gap-4">
-                        <div className={`w-8 h-8 rounded-lg flex items-center justify-center font-bold text-xs shrink-0 ${
-                          cand.isActive 
-                            ? 'bg-blue-500/10 text-blue-500' 
-                            : 'bg-red-500/10 text-red-500'
-                        }`}>
-                          {getInitials(cand.name)}
-                        </div>
+                        {cand.profileImage ? (
+                          <img
+                            src={cand.profileImage}
+                            alt={cand.name}
+                            className="w-8 h-8 rounded-lg object-cover border border-white/10 shrink-0"
+                          />
+                        ) : (
+                          <div className={`w-8 h-8 rounded-lg flex items-center justify-center font-bold text-xs shrink-0 ${
+                            cand.isActive 
+                              ? 'bg-blue-500/10 text-blue-500' 
+                              : 'bg-red-500/10 text-red-500'
+                          }`}>
+                            {getInitials(cand.name)}
+                          </div>
+                        )}
                         <span className="text-[14px] font-semibold text-white/90 group-hover:text-white transition-colors">{cand.name}</span>
                       </div>
                     </td>
@@ -331,7 +342,24 @@ export function SuperAdminCandidates() {
                       </div>
                     </td>
                     <td className="py-4 px-6 text-center">
-                      <button className="text-gray-500 hover:text-white transition-colors p-1">
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (openMenu?.item.id === cand.id) {
+                            setOpenMenu(null);
+                            return;
+                          }
+                          const rect = e.currentTarget.getBoundingClientRect();
+                          const menuWidth = 176;
+                          const spaceBelow = window.innerHeight - rect.bottom;
+                          setOpenMenu({
+                            item: cand,
+                            top: spaceBelow < 110 ? rect.top - 92 : rect.bottom + 6,
+                            left: Math.max(12, rect.right - menuWidth),
+                          });
+                        }}
+                        className="text-gray-500 hover:text-white transition-colors p-1 rounded-lg hover:bg-white/5"
+                      >
                         <MoreVertical className="w-5 h-5 inline-block" />
                       </button>
                     </td>
@@ -343,7 +371,7 @@ export function SuperAdminCandidates() {
         </div>
 
         {/* Pagination */}
-        <div className="flex items-center justify-between p-6 border-t border-white/5">
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-4 p-4 sm:p-6 border-t border-white/5">
           <div className="text-sm text-gray-400">
             Showing <span className="font-medium text-white">{candidates.length > 0 ? (page - 1) * limit + 1 : 0}</span> to <span className="font-medium text-white">{Math.min(page * limit, pagination.totalItems)}</span> of <span className="font-medium text-white">{pagination.totalItems}</span> candidates
           </div>
@@ -380,6 +408,37 @@ export function SuperAdminCandidates() {
           </div>
         </div>
       </div>
+
+      {/* Fixed Row Action Dropdown */}
+      {openMenu && (
+        <div
+          onClick={(e) => e.stopPropagation()}
+          style={{ top: openMenu.top, left: openMenu.left }}
+          className="fixed z-50 w-44 bg-[#1F2937] border border-white/10 rounded-xl shadow-2xl py-1.5 text-left"
+        >
+          <button
+            onClick={() => {
+              const target = openMenu.item;
+              setOpenMenu(null);
+              setCandidateToToggle(target);
+            }}
+            className="w-full px-3.5 py-2 text-xs font-semibold text-gray-200 hover:bg-white/5 flex items-center gap-2"
+          >
+            <Power className="w-3.5 h-3.5 text-[#60a5fa]" />
+            {openMenu.item.isActive ? 'Suspend Account' : 'Activate Account'}
+          </button>
+          <button
+            onClick={() => {
+              navigator.clipboard.writeText(openMenu.item.email);
+              setOpenMenu(null);
+            }}
+            className="w-full px-3.5 py-2 text-xs font-semibold text-gray-200 hover:bg-white/5 flex items-center gap-2"
+          >
+            <Copy className="w-3.5 h-3.5 text-gray-400" />
+            Copy Email
+          </button>
+        </div>
+      )}
 
       {/* Toggle Status Confirmation Modal */}
       <ToggleStatusModal

@@ -1,10 +1,14 @@
 import { useState, useEffect } from 'react';
-import { Search, Bell } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { Search } from 'lucide-react';
 import { superAdminService, type DashboardStats } from '../../services/superAdmin.service';
+import { NotificationBell } from '../../components/common/NotificationBell';
 
 export function SuperAdminDashboard() {
+  const navigate = useNavigate();
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [searchQuery, setSearchQuery] = useState('');
 
   useEffect(() => {
     fetchStats();
@@ -27,28 +31,36 @@ export function SuperAdminDashboard() {
   return (
     <div className="flex flex-col min-h-full">
       {/* Header */}
-      <header className="px-8 py-6 flex items-center justify-between border-b border-white/5">
-        <h1 className="text-2xl font-orbitron font-medium text-white tracking-wide">Dashboard Overview</h1>
+      <header className="px-4 sm:px-6 lg:px-8 py-5 lg:py-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/5">
+        <h1 className="text-xl sm:text-2xl font-orbitron font-medium text-white tracking-wide">Dashboard Overview</h1>
         
-        <div className="flex items-center gap-6">
-          <div className="relative">
+        <div className="flex items-center gap-4 sm:gap-6 w-full sm:w-auto">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              navigate(
+                searchQuery.trim()
+                  ? `/super-admin/rezulters?search=${encodeURIComponent(searchQuery.trim())}`
+                  : '/super-admin/rezulters'
+              );
+            }}
+            className="relative flex-1 sm:flex-none"
+          >
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500" size={18} />
-            <input 
-              type="text" 
-              placeholder="Search rezulters..." 
-              className="bg-[#1C2331] text-sm text-white placeholder-gray-500 rounded-lg pl-10 pr-4 py-2 w-64 focus:outline-none focus:ring-1 focus:ring-[#00F2FE]/50"
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search rezulters..."
+              className="bg-[#1C2331] text-sm text-white placeholder-gray-500 rounded-lg pl-10 pr-4 py-2 w-full sm:w-64 focus:outline-none focus:ring-1 focus:ring-[#00F2FE]/50"
             />
-          </div>
-          <button className="text-gray-400 hover:text-white transition-colors relative">
-            <Bell size={20} />
-            {/* Notification Dot */}
-            <span className="absolute top-0 right-0 w-2 h-2 bg-red-500 rounded-full border border-[#0A0D10]" />
-          </button>
+          </form>
+          <NotificationBell />
         </div>
       </header>
 
       {/* Content */}
-      <div className="p-8 space-y-8 flex-1">
+      <div className="p-4 sm:p-6 lg:p-8 space-y-6 lg:space-y-8 flex-1">
         
         {/* Top Cards */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -59,7 +71,7 @@ export function SuperAdminDashboard() {
               <h3 className="text-gray-400 text-sm font-medium mb-2">Total Rezulters</h3>
               <div className="flex items-baseline gap-3">
                 <span className="text-4xl font-bold text-white tracking-tight">{isLoading ? '...' : stats?.totalRezulters ?? 0}</span>
-                <span className="text-[#00F2FE] text-sm font-medium">~12%</span>
+                <span className="text-[#00F2FE] text-sm font-medium">{isLoading ? '' : `${stats?.activeRezulters ?? 0} active`}</span>
               </div>
             </div>
             {/* Watermark/Pattern */}
@@ -74,7 +86,7 @@ export function SuperAdminDashboard() {
               <h3 className="text-gray-400 text-sm font-medium mb-2">Total Candidates</h3>
               <div className="flex items-baseline gap-3">
                 <span className="text-4xl font-bold text-white tracking-tight">{isLoading ? '...' : stats?.totalCandidates ?? 0}</span>
-                <span className="text-[#00F2FE] text-sm font-medium">~8%</span>
+                <span className="text-[#00F2FE] text-sm font-medium">{isLoading ? '' : `${stats?.activeCandidates ?? 0} active`}</span>
               </div>
             </div>
             {/* Watermark/Pattern */}
@@ -89,7 +101,7 @@ export function SuperAdminDashboard() {
               <h3 className="text-gray-400 text-sm font-medium mb-2">Total Assessments</h3>
               <div className="flex items-baseline gap-3">
                 <span className="text-4xl font-bold text-white tracking-tight">{isLoading ? '...' : stats?.totalAssessments ?? 0}</span>
-                <span className="text-gray-500 text-sm font-medium">This month</span>
+                <span className="text-gray-400 text-sm font-medium">{isLoading ? '' : `${stats?.assessmentsThisMonth ?? 0} this month`}</span>
               </div>
             </div>
             {/* Watermark/Pattern */}
@@ -107,7 +119,10 @@ export function SuperAdminDashboard() {
               <span className="w-2 h-2 rounded-full bg-[#00F2FE] shadow-[0_0_8px_#00F2FE]"></span>
               <h2 className="text-lg font-bold text-white">Live Assessments Now</h2>
             </div>
-            <button className="text-gray-400 text-sm font-medium hover:text-white transition-colors flex items-center gap-1">
+            <button
+              onClick={() => navigate('/super-admin/assessments')}
+              className="text-gray-400 text-sm font-medium hover:text-white transition-colors flex items-center gap-1"
+            >
               View All <span>→</span>
             </button>
           </div>

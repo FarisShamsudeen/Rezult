@@ -1,68 +1,63 @@
-import { useState, useEffect } from 'react';
+import { useState, useMemo, useCallback, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard, FileText,
   ClipboardList, Users, Zap, PlusCircle,
-  ChevronRight, Link as LinkIcon, Copy, Check, Plus, HelpCircle, LogOutIcon, ExternalLink, MessageSquare
+  ChevronRight, Link as LinkIcon, Copy, Check, Plus, HelpCircle, ExternalLink, MessageSquare, Menu, X
 } from 'lucide-react';
-import { LogoutModal } from '../../components/modals/LogoutModal';
 import { NotificationBell } from '../../components/common/NotificationBell';
 import { assessmentService } from '../../services/assessment.service';
+import { useCachedQuery } from '../../utils/queryCache';
+
+interface RezulterDashboardData {
+  totalAssessments: number;
+  activeCandidates: number;
+  totalSubmissions: number;
+  activeExaminations: Array<{
+    _id: string;
+    title: string;
+    status: string;
+    durationInMinutes: number;
+    inviteToken: string;
+    attendeesCount: number;
+  }>;
+  upcomingAssessments: Array<{
+    _id: string;
+    title: string;
+    scheduledStartTime: string;
+    durationInMinutes: number;
+    inviteToken: string;
+  }>;
+  recentPerformance: Array<{
+    label: string;
+    avgScore: number;
+    submissions: number;
+  }>;
+}
+
+const EMPTY_DASHBOARD: RezulterDashboardData = {
+  totalAssessments: 0,
+  activeCandidates: 0,
+  totalSubmissions: 0,
+  activeExaminations: [],
+  upcomingAssessments: [],
+  recentPerformance: [],
+};
 
 export function RezulterDashboard() {
   const navigate = useNavigate();
-  const [loading, setLoading] = useState(true);
   const [copiedCode, setCopiedCode] = useState(false);
-  const [dashboard, setDashboard] = useState<{
-    totalAssessments: number;
-    activeCandidates: number;
-    totalSubmissions: number;
-    activeExaminations: Array<{
-      _id: string;
-      title: string;
-      status: string;
-      durationInMinutes: number;
-      inviteToken: string;
-      attendeesCount: number;
-    }>;
-    upcomingAssessments: Array<{
-      _id: string;
-      title: string;
-      scheduledStartTime: string;
-      durationInMinutes: number;
-      inviteToken: string;
-    }>;
-    recentPerformance: Array<{
-      label: string;
-      avgScore: number;
-      submissions: number;
-    }>;
-  }>({
-    totalAssessments: 0,
-    activeCandidates: 0,
-    totalSubmissions: 0,
-    activeExaminations: [],
-    upcomingAssessments: [],
-    recentPerformance: [],
-  });
 
-  useEffect(() => {
-    const loadDashboard = async () => {
-      try {
-        setLoading(true);
-        const res = await assessmentService.getRezulterDashboard();
-        if (res.success && res.data) {
-          setDashboard(res.data);
-        }
-      } catch (err) {
-        console.error('Failed to load rezulter dashboard:', err);
-      } finally {
-        setLoading(false);
-      }
-    };
-    loadDashboard();
+  const fetchDashboard = useCallback(async () => {
+    const res = await assessmentService.getRezulterDashboard();
+    return res.success && res.data ? (res.data as RezulterDashboardData) : EMPTY_DASHBOARD;
   }, []);
+
+  const { data: dashboard = EMPTY_DASHBOARD, loading } = useCachedQuery<RezulterDashboardData>(
+    'rezulter:dashboard',
+    fetchDashboard
+  );
 
   const handleCopyLatestCode = () => {
     const latest = dashboard.activeExaminations[0];
@@ -70,29 +65,33 @@ export function RezulterDashboard() {
       navigate('/assessments/create');
       return;
     }
-    navigator.clipboard.writeText(latest.inviteToken);
+    const shareUrl = `${window.location.origin}/join/${latest.inviteToken}`;
+    navigator.clipboard.writeText(shareUrl);
     setCopiedCode(true);
     setTimeout(() => setCopiedCode(false), 2000);
   };
 
-  const maxScore = Math.max(1, ...dashboard.recentPerformance.map((p) => p.avgScore));
+  const maxScore = useMemo(
+    () => Math.max(1, ...dashboard.recentPerformance.map((p) => p.avgScore)),
+    [dashboard.recentPerformance]
+  );
 
   return (
-    <div className="flex flex-col gap-8 w-full max-w-[1400px] mx-auto h-full overflow-y-auto pr-6 custom-scrollbar pb-8">
+    <div className="flex flex-col gap-6 lg:gap-8 w-full max-w-[1400px] mx-auto h-full overflow-y-auto pr-1 sm:pr-4 lg:pr-6 custom-scrollbar pb-8">
 
       {/* Header */}
-      <header className="flex flex-col md:flex-row md:items-center justify-between gap-6 pt-2">
+      <header className="flex flex-col md:flex-row md:items-center justify-between gap-4 md:gap-6 pt-2">
         <div>
-          <h1 className="text-[26px] font-bold text-white mb-1 tracking-wide">
+          <h1 className="text-[22px] sm:text-[26px] font-bold text-white mb-1 tracking-wide">
             Dashboard
           </h1>
-          <p className="text-white/50 text-[14px] font-medium tracking-wide">Welcome back, here's what's happening today.</p>
+          <p className="text-white/50 text-[13px] sm:text-[14px] font-medium tracking-wide">Welcome back, here's what's happening today.</p>
         </div>
 
-        <div className="flex items-center gap-6">
+        <div className="flex items-center justify-between md:justify-end gap-4 sm:gap-6">
           <NotificationBell />
 
-          <button onClick={() => navigate('/assessments/create')} className="bg-[#00EBD5] text-black px-6 py-2.5 rounded-[40px] font-bold text-[14px] flex items-center gap-2 hover:brightness-110 transition-all shadow-[0_0_15px_rgba(0,235,213,0.3)]">
+          <button onClick={() => navigate('/assessments/create')} className="bg-[#00EBD5] text-black px-4 sm:px-6 py-2.5 rounded-[40px] font-bold text-[13px] sm:text-[14px] flex items-center gap-2 hover:brightness-110 transition-all shadow-[0_0_15px_rgba(0,235,213,0.3)]">
             <Plus className="w-4 h-4" />
             Create New Assessment
           </button>
@@ -100,7 +99,7 @@ export function RezulterDashboard() {
       </header>
 
       {/* Main Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-[1fr_350px] gap-6">
+      <div className="grid grid-cols-1 xl:grid-cols-[1fr_350px] gap-6">
 
         {/* Left Column */}
         <div className="flex flex-col gap-6">
@@ -155,7 +154,7 @@ export function RezulterDashboard() {
               </div>
             </div>
 
-            <div className="h-[240px] w-full border border-white/5 rounded-[20px] relative flex items-end justify-around px-6 pt-6 pb-8 overflow-hidden">
+            <div className="h-[200px] sm:h-[240px] w-full border border-white/5 rounded-[20px] relative flex items-end justify-around px-3 sm:px-6 pt-6 pb-8 overflow-hidden">
               <div className="absolute inset-0 opacity-20 pointer-events-none" style={{ backgroundImage: 'radial-gradient(circle at 2px 2px, rgba(255,255,255,0.3) 1px, transparent 0)', backgroundSize: '32px 32px', backgroundPosition: 'center bottom' }}></div>
 
               {dashboard.recentPerformance.length === 0 ? (
@@ -275,7 +274,7 @@ export function RezulterDashboard() {
                 >
                   <div className="flex items-center gap-3 text-white/70 group-hover:text-white transition-colors">
                     <LinkIcon className="w-5 h-5" />
-                    {copiedCode ? 'Invite Code Copied!' : 'Copy Latest Invite Code'}
+                    {copiedCode ? 'Share Link Copied!' : 'Copy Latest Share Link'}
                   </div>
                   {copiedCode ? <Check className="w-4 h-4 text-[#00EBD5]" /> : <Copy className="w-4 h-4 text-white/40 group-hover:text-white transition-colors" />}
                 </button>
@@ -332,12 +331,28 @@ export function RezulterDashboard() {
 }
 
 export function RezulterLayout() {
-  const { logout, user } = useAuth();
-  const navigate = useNavigate();
+  const { user } = useAuth();
   const location = useLocation();
-  const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   const activePath = location.pathname;
+  const isPathActive = (path: string) =>
+    activePath === path || (path !== '/dashboard' && activePath.startsWith(`${path}/`));
+
+  // Close the mobile drawer whenever the route changes
+  useEffect(() => {
+    setMobileNavOpen(false);
+  }, [activePath]);
+
+  // Close the drawer on Escape key
+  useEffect(() => {
+    if (!mobileNavOpen) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileNavOpen(false);
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [mobileNavOpen]);
 
   const navItems = [
     { name: 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
@@ -346,23 +361,53 @@ export function RezulterLayout() {
     { name: 'Messages', path: '/chat', icon: MessageSquare },
   ];
 
-  const handleLogout = () => {
-    logout();
-    navigate('/');
-  };
-
   return (
-    <>
-      <div className="h-screen w-full bg-[#0A0D14] overflow-hidden flex">
+    <div className="h-[100dvh] w-full bg-[#0A0D14] overflow-hidden flex flex-col lg:flex-row">
+        {/* Mobile / Tablet Top Bar */}
+        <div className="lg:hidden flex items-center justify-between px-4 sm:px-6 h-16 bg-[#1C242A] border-b border-white/5 shrink-0 z-30">
+          <div className="flex items-center gap-1.5">
+            <img src="/rezult_logo.png" alt="Logo" className="w-7 h-7 object-contain" />
+            <span className="text-white font-orbitron text-xl font-bold tracking-[0.2em] uppercase">ezult</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setMobileNavOpen(true)}
+            aria-label="Open navigation menu"
+            className="w-10 h-10 rounded-xl flex items-center justify-center text-white/80 hover:text-[#00EBD5] hover:bg-white/5 transition-colors"
+          >
+            <Menu className="w-6 h-6" />
+          </button>
+        </div>
+
+        {/* Mobile Drawer Backdrop */}
+        <div
+          onClick={() => setMobileNavOpen(false)}
+          className={`lg:hidden fixed inset-0 z-40 bg-black/60 backdrop-blur-sm transition-opacity duration-300 ${
+            mobileNavOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
+          }`}
+        />
+
         {/* Sidebar - Dark theme for Rezulter */}
-        <aside className="w-[280px] h-full flex flex-col relative z-20 bg-[#1C242A] border-r border-white/5 shrink-0">
+        <aside
+          className={`fixed inset-y-0 left-0 z-50 w-[280px] max-w-[85vw] h-full flex flex-col bg-[#1C242A] border-r border-white/5 shrink-0 overflow-y-auto custom-scrollbar transition-transform duration-300 ease-out lg:static lg:z-20 lg:translate-x-0 ${
+            mobileNavOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full'
+          }`}
+        >
 
           {/* Logo Area */}
-          <div className="h-[100px] flex items-center px-8 w-full mt-4">
+          <div className="h-[80px] lg:h-[100px] flex items-center justify-between px-8 w-full mt-2 lg:mt-4 shrink-0">
             <div className="flex items-center gap-2">
               <img src="/rezult_logo.png" alt="Logo" className="w-8 h-8 object-contain" />
               <span className="text-white font-orbitron text-[26px] font-bold tracking-[0.2em] uppercase">ezult</span>
             </div>
+            <button
+              type="button"
+              onClick={() => setMobileNavOpen(false)}
+              aria-label="Close navigation menu"
+              className="lg:hidden w-9 h-9 -mr-3 rounded-xl flex items-center justify-center text-white/60 hover:text-white hover:bg-white/5"
+            >
+              <X className="w-5 h-5" />
+            </button>
           </div>
 
           {/* Navigation */}
@@ -372,7 +417,7 @@ export function RezulterLayout() {
                 key={item.name}
                 to={item.path}
                 className={() => {
-                  const active = item.path === activePath;
+                  const active = isPathActive(item.path);
                   return `flex items-center gap-4 py-3.5 px-8 transition-all duration-300 font-bold text-[15px] ${active
                     ? 'bg-[#00EBD5]/10 border-l-[3px] border-[#00EBD5] text-[#00EBD5]'
                     : 'text-white/50 hover:text-white border-l-[3px] border-transparent hover:bg-white/[0.02]'
@@ -380,7 +425,7 @@ export function RezulterLayout() {
                 }}
               >
                 {() => {
-                  const active = item.path === activePath;
+                  const active = isPathActive(item.path);
                   return (
                     <>
                       <item.icon className={`w-[22px] h-[22px] ${active ? 'text-[#00EBD5]' : 'text-white/40'}`} />
@@ -393,7 +438,7 @@ export function RezulterLayout() {
           </nav>
 
           {/* Bottom Area */}
-          <div className="flex flex-col mt-auto pb-8 px-6 gap-6">
+          <div className="flex flex-col mt-auto pt-6 pb-8 px-6 gap-6">
             <NavLink
               to="/support"
               className={() => {
@@ -413,34 +458,53 @@ export function RezulterLayout() {
               }}
             </NavLink>
 
-            {/* Profile Card / Logout */}
-            <div className="bg-[#12181C] border border-white/5 rounded-2xl p-4 flex items-center justify-between group cursor-pointer hover:border-white/10 transition-all" onClick={() => setIsLogoutModalOpen(true)}>
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-full bg-gradient-to-br from-[#00EBD5] to-[#0072FF] flex items-center justify-center text-black font-bold text-lg">
-                  {user?.name?.charAt(0).toUpperCase() || 'R'}
-                </div>
-                <div className="flex flex-col">
-                  <span className="text-white font-bold text-[14px] leading-tight">{user?.name || 'Brototype'}</span>
-                  <span className="text-white/40 text-[12px] font-medium">Admin</span>
-                </div>
-              </div>
-              <LogOutIcon className="w-5 h-5 text-white/30 group-hover:text-[#00EBD5] transition-colors" />
-            </div>
+            {/* Profile Tab Button */}
+            <NavLink
+              to="/profile"
+              className={() => {
+                const active = activePath === '/profile';
+                return `bg-[#12181C] border rounded-2xl p-4 flex items-center justify-between group transition-all ${
+                  active
+                    ? 'border-[#00EBD5]/50 bg-[#00EBD5]/10'
+                    : 'border-white/5 hover:border-white/10'
+                }`;
+              }}
+            >
+              {() => {
+                const active = activePath === '/profile';
+                return (
+                  <>
+                    <div className="flex items-center gap-3 min-w-0">
+                      {user?.profileImage ? (
+                        <img
+                          src={user.profileImage}
+                          alt={user.name || 'Profile'}
+                          className="w-10 h-10 rounded-full object-cover border border-[#00EBD5]/40 shrink-0"
+                        />
+                      ) : (
+                        <div className="w-10 h-10 rounded-full bg-gradient-to-br from-[#00EBD5] to-[#0072FF] flex items-center justify-center text-black font-bold text-lg shrink-0">
+                          {user?.name?.charAt(0).toUpperCase() || 'R'}
+                        </div>
+                      )}
+                      <div className="flex flex-col min-w-0">
+                        <span className="text-white font-bold text-[14px] leading-tight truncate">{user?.name || 'Profile'}</span>
+                        <span className={`text-[12px] font-medium ${active ? 'text-[#00EBD5]' : 'text-white/40'}`}>
+                          Profile &amp; Settings
+                        </span>
+                      </div>
+                    </div>
+                    <ChevronRight className={`w-5 h-5 shrink-0 transition-colors ${active ? 'text-[#00EBD5]' : 'text-white/30 group-hover:text-[#00EBD5]'}`} />
+                  </>
+                );
+              }}
+            </NavLink>
           </div>
         </aside>
 
         {/* Main Content Area */}
-        <main className="flex-1 h-full overflow-hidden bg-[#0A0D14] relative z-30 p-8">
+        <main className="flex-1 min-h-0 min-w-0 overflow-hidden bg-[#0A0D14] relative z-10 lg:z-30 p-4 sm:p-6 lg:p-8">
           <Outlet />
         </main>
       </div>
-
-      {/* Logout Confirmation Modal */}
-      <LogoutModal
-        isOpen={isLogoutModalOpen}
-        onClose={() => setIsLogoutModalOpen(false)}
-        onConfirm={handleLogout}
-      />
-    </>
   );
 }

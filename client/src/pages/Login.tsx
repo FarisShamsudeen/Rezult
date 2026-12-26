@@ -1,9 +1,11 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { authService } from '../services/auth.service';
+import { useBackendReady } from '../hooks/useBackendReady';
 import { useGoogleLogin } from '@react-oauth/google';
 import { useAuth } from '../context/AuthContext';
+import { PENDING_JOIN_KEY } from './JoinAssessment';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -16,11 +18,28 @@ const loginSchema = z.object({
 type LoginFormInputs = z.infer<typeof loginSchema>;
 
 export function Login() {
+  const [searchParams] = useSearchParams();
+  const queryRedirect = searchParams.get('redirect');
+  const [pendingJoinRedirect, setPendingJoinRedirect] = useState<string | null>(() => {
+    const candidateRedirect = queryRedirect || sessionStorage.getItem(PENDING_JOIN_KEY);
+    return candidateRedirect && candidateRedirect.startsWith('/join/') ? candidateRedirect : null;
+  });
   const [activeTab, setActiveTab] = useState<'candidate' | 'rezulter'>('candidate');
+  const activeTabRef = useRef(activeTab);
+  activeTabRef.current = activeTab;
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const { backendReady, retryCheck } = useBackendReady();
+  const [rememberMe, setRememberMe] = useState(() => Boolean(localStorage.getItem('rezult_remembered_email')));
   const navigate = useNavigate();
   const { login } = useAuth();
+
+  useEffect(() => {
+    if (queryRedirect && queryRedirect.startsWith('/join/')) {
+      sessionStorage.setItem(PENDING_JOIN_KEY, queryRedirect);
+      setPendingJoinRedirect(queryRedirect);
+    }
+  }, [queryRedirect]);
 
   const {
     register,
@@ -29,6 +48,10 @@ export function Login() {
     watch,
   } = useForm<LoginFormInputs>({
     resolver: zodResolver(loginSchema),
+    defaultValues: {
+      email: localStorage.getItem('rezult_remembered_email') || '',
+      password: '',
+    },
   });
 
   const emailValue = watch('email', '');
@@ -38,6 +61,7 @@ export function Login() {
   }, []);
 
   const onSubmit = async (data: LoginFormInputs) => {
+    if (!backendReady) return;
     setError('');
     setIsLoading(true);
 
@@ -47,8 +71,17 @@ export function Login() {
         password: data.password,
         role: activeTab
       });
+      if (rememberMe) {
+        localStorage.setItem('rezult_remembered_email', data.email);
+      } else {
+        localStorage.removeItem('rezult_remembered_email');
+      }
+      const redirectTarget = response.data.user?.role === 'candidate' ? pendingJoinRedirect : null;
+      if (response.data.user?.role !== 'candidate') {
+        sessionStorage.removeItem(PENDING_JOIN_KEY);
+      }
       login(response.data.user, response.data.token);
-      navigate('/'); // redirect to dashboard
+      navigate(redirectTarget || '/', { replace: true });
     } catch (err: any) {
       setError(err.response?.data?.error || 'Login failed');
     } finally {
@@ -59,13 +92,18 @@ export function Login() {
   const handleGoogleLogin = useGoogleLogin({
     onSuccess: async (tokenResponse) => {
       try {
+        setError('');
         setIsLoading(true);
         const response = await authService.googleAuth({
-          role: activeTab,
+          role: activeTabRef.current,
           credential: tokenResponse.access_token
         });
+        const redirectTarget = response.data.user?.role === 'candidate' ? pendingJoinRedirect : null;
+        if (response.data.user?.role !== 'candidate') {
+          sessionStorage.removeItem(PENDING_JOIN_KEY);
+        }
         login(response.data.user, response.data.token);
-        navigate('/'); // enter session
+        navigate(redirectTarget || '/', { replace: true });
       } catch (err: any) {
         setError(err.response?.data?.error || 'Google Sign In failed');
         console.error(err);
@@ -73,16 +111,21 @@ export function Login() {
         setIsLoading(false);
       }
     },
+    onError: (errorResponse) => {
+      console.error('Google OAuth Error:', errorResponse);
+      setError('Google Sign In was blocked or cancelled. If using Brave, try lowering Shields for localhost.');
+      setIsLoading(false);
+    },
   });
 
   return (
     <div className="min-h-screen bg-black flex items-center justify-center p-4 lg:p-8">
       
       {/* Outer App Container with Glowing Gradient Border */}
-      <div className="w-full max-w-[1400px] h-[90vh] min-h-[650px] rounded-[42px] p-[2px] bg-gradient-to-r from-[#00FF87] via-[#00F2FE] to-[#0072FF] shadow-[0_0_40px_rgba(0,242,254,0.15)] relative">
+      <div className="w-full max-w-[1400px] min-h-[calc(100dvh-2rem)] md:h-[90vh] md:min-h-[650px] rounded-[28px] sm:rounded-[42px] p-[2px] bg-gradient-to-r from-[#00FF87] via-[#00F2FE] to-[#0072FF] shadow-[0_0_40px_rgba(0,242,254,0.15)] relative">
         
         {/* Inner Black Container */}
-        <div className="w-full h-full bg-[#050505] rounded-[40px] flex flex-col md:flex-row relative overflow-hidden">
+        <div className="w-full h-full bg-[#050505] rounded-[26px] sm:rounded-[40px] flex flex-col md:flex-row relative overflow-hidden">
           
           {/* Left Side - Isolated Gradient Hero Card */}
           <div className="hidden md:flex flex-1 p-5 lg:p-8">
@@ -102,15 +145,21 @@ export function Login() {
           </div>
 
           {/* Right Side - Login Form */}
-          <div className="w-full md:w-[500px] lg:w-[550px] p-8 lg:p-12 flex flex-col items-center relative shrink-0 overflow-y-auto custom-scrollbar">
+          <div className="w-full md:w-[460px] lg:w-[550px] p-5 sm:p-8 lg:p-12 flex flex-col items-center relative shrink-0 overflow-y-auto custom-scrollbar">
 
             <div className="w-full max-w-[420px] flex flex-col items-center my-auto py-4"> 
               
               {/* Logo Centered */}
-              <Link to="/" className="flex items-center mb-8 hover:opacity-80 transition-opacity">
+              <Link to="/" className="flex items-center mb-6 hover:opacity-80 transition-opacity">
                 <img src="/rezult_logo.png" alt="Logo" className="w-6 h-6 object-contain" />
                 <span className="text-white font-orbitron font-bold tracking-[0.2em] text-sm uppercase">ezult</span>
               </Link>
+
+              {pendingJoinRedirect && (
+                <div className="w-full mb-5 px-4 py-2.5 rounded-2xl bg-[#00EBD5]/10 border border-[#00EBD5]/30 text-[#00EBD5] text-xs font-medium text-center">
+                  Sign in as a <strong>Candidate</strong> to open your assessment straight away.
+                </div>
+              )}
 
               {/* Title */}
               <h2 className="text-3xl font-orbitron lg:text-4xl font-bold text-center mb-12 tracking-[0.15em] uppercase bg-clip-text text-transparent bg-gradient-to-r from-[#00FF87] to-[#00F2FE]">
@@ -239,9 +288,21 @@ export function Login() {
 
                         {/* Remember Me & Forgot Password */}
                         <div className="flex items-center justify-between mb-8">
-                          <label className="flex items-center gap-3 cursor-pointer group">
-                            <div className="relative w-11 h-6 bg-black border border-white/70 rounded-full transition-colors group-hover:border-[#00FF87]">
-                              <div className="absolute left-[3px] top-[3px] w-4 h-4 bg-white/90 rounded-full transition-transform" />
+                          <label className="flex items-center gap-3 cursor-pointer group select-none">
+                            <input
+                              type="checkbox"
+                              checked={rememberMe}
+                              onChange={(e) => setRememberMe(e.target.checked)}
+                              className="sr-only"
+                            />
+                            <div className={`relative w-11 h-6 rounded-full border transition-colors ${
+                              rememberMe
+                                ? 'bg-[#00FF87]/20 border-[#00FF87]'
+                                : 'bg-black border-white/70 group-hover:border-[#00FF87]'
+                            }`}>
+                              <div className={`absolute top-[3px] w-4 h-4 rounded-full transition-all ${
+                                rememberMe ? 'left-[23px] bg-[#00FF87]' : 'left-[3px] bg-white/90'
+                              }`} />
                             </div>
                             <span className="text-white/90 text-sm font-medium">Remember Me</span>
                           </label>
@@ -250,17 +311,40 @@ export function Login() {
                           </Link>
                         </div>
 
+                        {!backendReady && (
+                          <div className="mb-4 flex items-center justify-between gap-2 rounded-full bg-amber-500/10 border border-amber-500/30 px-4 py-2 text-xs font-medium text-amber-300">
+                            <span className="flex items-center gap-2">
+                              <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
+                              Connecting to backend server...
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => retryCheck()}
+                              className="text-[#00F2FE] hover:underline font-bold"
+                            >
+                              Retry
+                            </button>
+                          </div>
+                        )}
+
                         {/* Sign In Button */}
-                        <button type="submit" disabled={isLoading} className="relative w-full py-3.5 rounded-full border border-[#00F2FE]/40 hover:border-transparent overflow-hidden group transition-all shadow-[0_0_15px_rgba(0,242,254,0.1)] hover:shadow-[0_0_25px_rgba(0,242,254,0.3)] disabled:opacity-70 disabled:cursor-not-allowed">
+                        <button type="submit" disabled={isLoading || !backendReady} className="relative w-full py-3.5 rounded-full border border-[#00F2FE]/40 hover:border-transparent overflow-hidden group transition-all shadow-[0_0_15px_rgba(0,242,254,0.1)] hover:shadow-[0_0_25px_rgba(0,242,254,0.3)] disabled:opacity-50 disabled:cursor-not-allowed">
                           <div className="absolute inset-0 bg-gradient-to-r from-[#003B30] to-[#001829] transition-opacity duration-300 group-hover:opacity-0" />
                           <div className="absolute inset-0 bg-gradient-to-r from-[#00FF87] via-[#00F2FE] to-[#0072FF] opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
-                          <span className="relative z-10 text-white font-medium group-hover:font-semibold text-lg transition-all">{isLoading ? 'Signing in...' : 'Sign in'}</span>
+                          <span className="relative z-10 text-white font-medium group-hover:font-semibold text-lg transition-all">
+                            {!backendReady ? 'Connecting...' : isLoading ? 'Signing in...' : 'Sign in'}
+                          </span>
                         </button>
                         </form>
 
                         {/* Google Sign In */}
                         <div className="mt-6 flex justify-center">
-                          <button onClick={() => handleGoogleLogin()} type="button" className="flex items-center gap-3 text-[#00F2FE] hover:text-[#00FF87] text-sm font-medium transition-colors">
+                          <button
+                            onClick={() => backendReady && handleGoogleLogin()}
+                            disabled={isLoading || !backendReady}
+                            type="button"
+                            className="flex items-center gap-3 text-[#00F2FE] hover:text-[#00FF87] text-sm font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                          >
                             <img src="https://www.svgrepo.com/show/475656/google-color.svg" alt="Google" className="w-5 h-5" />
                             Sign In with Google
                           </button>
@@ -274,7 +358,12 @@ export function Login() {
               {/* Sign Up Link */}
               <div className="mt-10 text-center">
                 <span className="text-white/60 text-sm">Don't have an account ? </span>
-                <Link to="/signup" className="text-[#00FF87] hover:text-[#00F2FE] text-sm font-bold transition-colors">Sign Up</Link>
+                <Link
+                  to={pendingJoinRedirect ? `/signup?redirect=${encodeURIComponent(pendingJoinRedirect)}` : '/signup'}
+                  className="text-[#00FF87] hover:text-[#00F2FE] text-sm font-bold transition-colors"
+                >
+                  Sign Up
+                </Link>
               </div>
 
             </div>

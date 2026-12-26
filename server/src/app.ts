@@ -19,11 +19,24 @@ import { ENDPOINTS } from './constants/endpoints';
 
 const app = express();
 
+const allowedOrigins = (process.env.CLIENT_URL || 'http://localhost:5173')
+    .split(',')
+    .map((o) => o.trim())
+    .filter(Boolean);
+
 app.use(cors({
-    origin: 'http://localhost:5173', // Update this to match your frontend URL in production
+    origin: (origin, callback) => {
+        // Allow requests with no origin (same-origin, mobile apps, curl) or configured origins,
+        // and allow LAN/tunnel origins in non-production for phone testing
+        if (!origin || allowedOrigins.includes(origin) || process.env.NODE_ENV !== 'production') {
+            callback(null, true);
+        } else {
+            callback(new Error('Not allowed by CORS'));
+        }
+    },
     credentials: true
 }));
-app.use(express.json());
+app.use(express.json({ limit: '5mb' }));
 app.use(cookieParser());
 
 // Apply Global Rate Limiter to all API routes

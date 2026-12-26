@@ -1,17 +1,42 @@
-import { useState, useEffect } from 'react';
-import { KeyRound, Lock, ShieldCheck, LogOut, User, Check } from 'lucide-react';
+import { useState, useEffect, useRef } from 'react';
+import { KeyRound, Lock, ShieldCheck, LogOut, User, Check, Camera, Trash2 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { authService } from '../../services/auth.service';
 import { useNavigate } from 'react-router-dom';
 import { LogoutModal } from '../../components/modals/LogoutModal';
 
+function resizeImageToDataUrl(file: File, maxSize = 256): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return reject(new Error('Canvas unavailable'));
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL('image/jpeg', 0.82));
+      };
+      img.onerror = () => reject(new Error('Invalid image'));
+      img.src = String(reader.result);
+    };
+    reader.onerror = () => reject(new Error('Failed to read file'));
+    reader.readAsDataURL(file);
+  });
+}
+
 export function SuperAdminProfile() {
   const { user, updateUser, logout } = useAuth();
   const navigate = useNavigate();
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
 
   const [name, setName] = useState(user?.name || '');
   const [phoneNumber, setPhoneNumber] = useState(user?.phoneNumber || '');
+  const [profileImage, setProfileImage] = useState(user?.profileImage || '');
   const [profileMsg, setProfileMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [savingProfile, setSavingProfile] = useState(false);
 
@@ -28,7 +53,12 @@ export function SuperAdminProfile() {
         if (res.success && res.data) {
           setName(res.data.name || '');
           setPhoneNumber(res.data.phoneNumber || '');
-          updateUser({ name: res.data.name, phoneNumber: res.data.phoneNumber });
+          setProfileImage(res.data.profileImage || '');
+          updateUser({
+            name: res.data.name,
+            phoneNumber: res.data.phoneNumber,
+            profileImage: res.data.profileImage,
+          });
         }
       } catch {
         // Ignore
@@ -37,14 +67,48 @@ export function SuperAdminProfile() {
     loadProfile();
   }, []);
 
+  const handlePhotoSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      setSavingProfile(true);
+      const dataUrl = await resizeImageToDataUrl(file);
+      setProfileImage(dataUrl);
+      const res = await authService.updateProfile({ name: name || user?.name || 'Super Admin', phoneNumber, profileImage: dataUrl });
+      if (res.success && res.data) {
+        updateUser({ profileImage: res.data.profileImage });
+        setProfileMsg({ type: 'success', text: 'Profile photo updated' });
+      }
+    } catch {
+      setProfileMsg({ type: 'error', text: 'Could not update profile photo' });
+    } finally {
+      setSavingProfile(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleRemovePhoto = async () => {
+    try {
+      setSavingProfile(true);
+      setProfileImage('');
+      await authService.updateProfile({ name: name || user?.name || 'Super Admin', phoneNumber, profileImage: '' });
+      updateUser({ profileImage: undefined });
+      setProfileMsg({ type: 'success', text: 'Profile photo removed' });
+    } catch {
+      setProfileMsg({ type: 'error', text: 'Failed to remove photo' });
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
       setSavingProfile(true);
       setProfileMsg(null);
-      const res = await authService.updateProfile({ name, phoneNumber });
+      const res = await authService.updateProfile({ name, phoneNumber, profileImage });
       if (res.success && res.data) {
-        updateUser({ name: res.data.name, phoneNumber: res.data.phoneNumber });
+        updateUser({ name: res.data.name, phoneNumber: res.data.phoneNumber, profileImage: res.data.profileImage });
         setProfileMsg({ type: 'success', text: 'Profile updated successfully' });
       }
     } catch (err: any) {
@@ -87,9 +151,9 @@ export function SuperAdminProfile() {
   };
 
   return (
-    <div className="flex flex-col w-full h-full p-8 overflow-y-auto">
+    <div className="flex flex-col w-full h-full p-4 sm:p-6 lg:p-8 overflow-y-auto">
       {/* Top Header */}
-      <header className="flex items-center justify-between mb-12 shrink-0 border-b border-white/5 pb-6">
+      <header className="flex items-center justify-between mb-8 lg:mb-12 shrink-0 border-b border-white/5 pb-5 lg:pb-6">
         <h1 className="text-[26px] font-bold text-white tracking-wide">
           Profile
         </h1>
@@ -99,14 +163,40 @@ export function SuperAdminProfile() {
       <div className="flex-1 flex flex-col items-center max-w-2xl mx-auto w-full">
         {/* Account Details Card */}
         <div className="bg-[#12161D] border border-white/5 rounded-xl w-full p-8 shadow-2xl mb-8">
-          <div className="flex items-center gap-4 mb-6">
-            <div className="w-12 h-12 rounded-xl bg-white/5 flex items-center justify-center border border-white/10 shrink-0">
-              <User className="w-6 h-6 text-[#60A5FA]" />
+          <div className="flex items-center justify-between gap-4 mb-6">
+            <div className="flex items-center gap-4">
+              <div className="relative">
+                {profileImage ? (
+                  <img src={profileImage} alt={user?.name || 'Super Admin'} className="w-14 h-14 rounded-xl object-cover border border-white/10" />
+                ) : (
+                  <div className="w-14 h-14 rounded-xl bg-white/5 flex items-center justify-center border border-white/10 shrink-0">
+                    <User className="w-6 h-6 text-[#60A5FA]" />
+                  </div>
+                )}
+                <input ref={fileInputRef} type="file" accept="image/*" onChange={handlePhotoSelect} className="hidden" />
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  title="Change photo"
+                  className="absolute -bottom-1.5 -right-1.5 w-6 h-6 rounded-full bg-[#1C64F2] text-white flex items-center justify-center shadow"
+                >
+                  <Camera className="w-3 h-3" />
+                </button>
+              </div>
+              <div>
+                <h3 className="text-xl font-bold text-white">Account Details</h3>
+                <p className="text-gray-400 text-sm">{user?.email}</p>
+              </div>
             </div>
-            <div>
-              <h3 className="text-xl font-bold text-white">Account Details</h3>
-              <p className="text-gray-400 text-sm">{user?.email}</p>
-            </div>
+            {profileImage && (
+              <button
+                type="button"
+                onClick={handleRemovePhoto}
+                className="text-xs text-gray-400 hover:text-red-400 flex items-center gap-1"
+              >
+                <Trash2 className="w-3.5 h-3.5" /> Remove Photo
+              </button>
+            )}
           </div>
 
           {profileMsg && (

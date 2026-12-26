@@ -4,8 +4,10 @@ import { SupportTicket, TicketPriority, TicketStatus } from '../models/SupportTi
 import { Candidate } from '../models/Candidate';
 import { Rezulter } from '../models/Rezulter';
 import { UserRole } from '../enums';
+import { NotificationService } from './NotificationService';
 
 export class SupportService {
+  private notificationService = new NotificationService();
   private async getUserInfo(userId: string, role: string) {
     const doc = role === UserRole.CANDIDATE
       ? await Candidate.findById(userId).select('name email')
@@ -33,13 +35,14 @@ export class SupportService {
     const user = await this.getUserInfo(userId, role);
     const ticketCode = `REP-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
 
+    const targetRole = data.targetRezulterId ? 'rezulter' : (data.targetRole || 'super_admin');
     const ticket = await SupportTicket.create({
       ticketCode,
       reporterId: new Types.ObjectId(userId),
       reporterRole: role === UserRole.CANDIDATE ? 'candidate' : 'rezulter',
       reporterName: user.name,
       reporterEmail: user.email,
-      targetRole: data.targetRezulterId ? 'rezulter' : (data.targetRole || 'super_admin'),
+      targetRole,
       targetRezulterId: data.targetRezulterId ? new Types.ObjectId(data.targetRezulterId) : undefined,
       category: data.category || 'General',
       priority: data.priority || 'MEDIUM',
@@ -56,6 +59,27 @@ export class SupportService {
         },
       ],
     });
+
+    if (targetRole === 'rezulter' && data.targetRezulterId) {
+      await this.notificationService.createNotification({
+        recipientId: data.targetRezulterId,
+        recipientType: 'REZULTER',
+        title: `New Candidate Concern (${ticketCode})`,
+        message: `${user.name}: ${data.title}`,
+        type: 'SUPPORT_TICKET',
+        relatedType: 'SUPPORT',
+        relatedId: ticket._id.toString(),
+      }).catch(() => {});
+    } else {
+      await this.notificationService.createNotification({
+        recipientType: 'SUPER_ADMIN',
+        title: `New Support Report (${ticketCode})`,
+        message: `${user.name} (${role}): ${data.title}`,
+        type: 'SUPPORT_TICKET',
+        relatedType: 'SUPPORT',
+        relatedId: ticket._id.toString(),
+      }).catch(() => {});
+    }
 
     return ticket;
   }
@@ -120,6 +144,17 @@ export class SupportService {
 
     ticket.status = status;
     await ticket.save();
+
+    await this.notificationService.createNotification({
+      recipientId: ticket.reporterId.toString(),
+      recipientType: ticket.reporterRole === 'candidate' ? 'CANDIDATE' : 'REZULTER',
+      title: `Ticket ${ticket.ticketCode} Updated`,
+      message: `Your report "${ticket.title}" status is now ${status.replace('_', ' ')}.`,
+      type: 'SUPPORT_UPDATE',
+      relatedType: 'SUPPORT',
+      relatedId: ticket._id.toString(),
+    }).catch(() => {});
+
     return ticket;
   }
 
@@ -145,6 +180,40 @@ export class SupportService {
       createdAt: new Date(),
     });
     await ticket.save();
+
+    if (isReporter) {
+      if (ticket.targetRole === 'rezulter' && ticket.targetRezulterId) {
+        await this.notificationService.createNotification({
+          recipientId: ticket.targetRezulterId.toString(),
+          recipientType: 'REZULTER',
+          title: `Reply on ${ticket.ticketCode}`,
+          message: `${user.name}: ${text.slice(0, 80)}`,
+          type: 'SUPPORT_REPLY',
+          relatedType: 'SUPPORT',
+          relatedId: ticket._id.toString(),
+        }).catch(() => {});
+      } else {
+        await this.notificationService.createNotification({
+          recipientType: 'SUPER_ADMIN',
+          title: `Reply on ${ticket.ticketCode}`,
+          message: `${user.name}: ${text.slice(0, 80)}`,
+          type: 'SUPPORT_REPLY',
+          relatedType: 'SUPPORT',
+          relatedId: ticket._id.toString(),
+        }).catch(() => {});
+      }
+    } else {
+      await this.notificationService.createNotification({
+        recipientId: ticket.reporterId.toString(),
+        recipientType: ticket.reporterRole === 'candidate' ? 'CANDIDATE' : 'REZULTER',
+        title: `New Reply on ${ticket.ticketCode}`,
+        message: `${user.name}: ${text.slice(0, 80)}`,
+        type: 'SUPPORT_REPLY',
+        relatedType: 'SUPPORT',
+        relatedId: ticket._id.toString(),
+      }).catch(() => {});
+    }
+
     return ticket;
   }
 }

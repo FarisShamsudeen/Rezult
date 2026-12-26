@@ -13,11 +13,12 @@ export class ChatService {
     if (role === UserRole.CANDIDATE) {
       const rezulters = await Rezulter.find({
         candidateIds: new Types.ObjectId(userId),
-      }).select('name email isActive');
+      }).select('name email isActive profileImage');
       return rezulters.map((r) => ({
         id: r._id.toString(),
         name: r.name,
         email: r.email,
+        profileImage: r.profileImage,
         role: 'rezulter' as const,
       }));
     }
@@ -26,11 +27,12 @@ export class ChatService {
       const rezulter = await Rezulter.findById(userId).select('candidateIds');
       const ids = rezulter?.candidateIds || [];
       if (ids.length === 0) return [];
-      const candidates = await Candidate.find({ _id: { $in: ids } }).select('name email isActive');
+      const candidates = await Candidate.find({ _id: { $in: ids } }).select('name email isActive profileImage');
       return candidates.map((c) => ({
         id: c._id.toString(),
         name: c.name,
         email: c.email,
+        profileImage: c.profileImage,
         role: 'candidate' as const,
       }));
     }

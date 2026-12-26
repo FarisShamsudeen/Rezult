@@ -10,4 +10,7 @@ export interface SubmitAssessmentDTO {
   answers: SubmitAnswerDTO[];
   timeSpentSeconds?: number;
   tabSwitches?: number;
+  proctoringStrikes?: number;
+  proctoringViolations?: string[];
+  terminatedForProctoring?: boolean;
 }

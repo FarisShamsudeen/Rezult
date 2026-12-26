@@ -6,6 +6,7 @@ export interface Rezulter {
   email: string;
   role: string;
   isActive: boolean;
+  profileImage?: string;
   createdAt: string;
 }
 

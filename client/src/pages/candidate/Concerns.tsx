@@ -105,7 +105,7 @@ export function Concerns() {
   };
 
   return (
-    <div className="flex flex-col w-full max-w-6xl mx-auto h-full overflow-y-auto pr-2 custom-scrollbar pb-8 pr-8">
+    <div className="flex flex-col w-full max-w-6xl mx-auto h-full overflow-y-auto pr-1 sm:pr-4 lg:pr-8 custom-scrollbar pb-8">
       {/* Header */}
       <header className="flex flex-col md:flex-row md:items-center justify-between gap-6 mb-10">
         <div className="flex flex-wrap items-center gap-2">

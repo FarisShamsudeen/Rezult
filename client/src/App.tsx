@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { Routes, Route, useLocation, Navigate } from 'react-router-dom';
 import { Home } from './pages/Home';
 import { Login } from './pages/Login';
@@ -7,34 +8,36 @@ import { VerifyOTP } from './pages/VerifyOTP';
 import { ResetPassword } from './pages/ResetPassword';
 import { Docs } from './pages/Docs';
 
-// Candidate imports
+// Layouts (eagerly loaded)
 import { CandidateDashboard, CandidateLayout } from './pages/candidate/Dashboard';
-import { Assessments as CandidateAssessments } from './pages/candidate/Assessments';
-import { TakeAssessment } from './pages/candidate/TakeAssessment';
-import { AssessmentResult } from './pages/candidate/AssessmentResult';
-import { Rezulters as CandidateRezulters } from './pages/candidate/Rezulters';
-import { Calendar as CandidateCalendar } from './pages/candidate/Calendar';
-import { Concerns as CandidateConcerns } from './pages/candidate/Concerns';
-import { CandidateProfile } from './pages/candidate/Profile';
-
-// Rezulter imports
 import { RezulterDashboard, RezulterLayout } from './pages/rezulter/Dashboard';
-import { RezulterAssessments } from './pages/rezulter/Assessments';
-import { RezulterAssessmentDetails } from './pages/rezulter/AssessmentDetails';
-import { RezulterCreateAssessment } from './pages/rezulter/CreateAssessment';
-import { RezulterCandidates } from './pages/rezulter/Candidates';
-import { RezulterHelpAndSupport } from './pages/rezulter/HelpAndSupport';
-import { RezulterProfile } from './pages/rezulter/Profile';
-import { Chat } from './pages/common/Chat';
-
-// Super Admin imports
 import { SuperAdminLayout } from './pages/super_admin/Layout';
-import { SuperAdminDashboard } from './pages/super_admin/Dashboard';
-import { SuperAdminRezulters } from './pages/super_admin/Rezulters';
-import { SuperAdminCandidates } from './pages/super_admin/Candidates';
-import { SuperAdminAssessments } from './pages/super_admin/Assessments';
-import { SuperAdminReports } from './pages/super_admin/Reports';
-import { SuperAdminProfile } from './pages/super_admin/Profile';
+
+// Lazy-loaded pages for code splitting
+const CandidateAssessments = lazy(() => import('./pages/candidate/Assessments').then(m => ({ default: m.Assessments })));
+const TakeAssessment = lazy(() => import('./pages/candidate/TakeAssessment').then(m => ({ default: m.TakeAssessment })));
+const AssessmentResult = lazy(() => import('./pages/candidate/AssessmentResult').then(m => ({ default: m.AssessmentResult })));
+const CandidateRezulters = lazy(() => import('./pages/candidate/Rezulters').then(m => ({ default: m.Rezulters })));
+const CandidateCalendar = lazy(() => import('./pages/candidate/Calendar').then(m => ({ default: m.Calendar })));
+const CandidateConcerns = lazy(() => import('./pages/candidate/Concerns').then(m => ({ default: m.Concerns })));
+const CandidateProfile = lazy(() => import('./pages/candidate/Profile').then(m => ({ default: m.CandidateProfile })));
+
+const RezulterAssessments = lazy(() => import('./pages/rezulter/Assessments').then(m => ({ default: m.RezulterAssessments })));
+const RezulterAssessmentDetails = lazy(() => import('./pages/rezulter/AssessmentDetails').then(m => ({ default: m.RezulterAssessmentDetails })));
+const RezulterSubmissionReview = lazy(() => import('./pages/rezulter/SubmissionReview').then(m => ({ default: m.RezulterSubmissionReview })));
+const RezulterCreateAssessment = lazy(() => import('./pages/rezulter/CreateAssessment').then(m => ({ default: m.RezulterCreateAssessment })));
+const RezulterCandidates = lazy(() => import('./pages/rezulter/Candidates').then(m => ({ default: m.RezulterCandidates })));
+const RezulterHelpAndSupport = lazy(() => import('./pages/rezulter/HelpAndSupport').then(m => ({ default: m.RezulterHelpAndSupport })));
+const RezulterProfile = lazy(() => import('./pages/rezulter/Profile').then(m => ({ default: m.RezulterProfile })));
+const Chat = lazy(() => import('./pages/common/Chat').then(m => ({ default: m.Chat })));
+const JoinAssessment = lazy(() => import('./pages/JoinAssessment').then(m => ({ default: m.JoinAssessment })));
+
+const SuperAdminDashboard = lazy(() => import('./pages/super_admin/Dashboard').then(m => ({ default: m.SuperAdminDashboard })));
+const SuperAdminRezulters = lazy(() => import('./pages/super_admin/Rezulters').then(m => ({ default: m.SuperAdminRezulters })));
+const SuperAdminCandidates = lazy(() => import('./pages/super_admin/Candidates').then(m => ({ default: m.SuperAdminCandidates })));
+const SuperAdminAssessments = lazy(() => import('./pages/super_admin/Assessments').then(m => ({ default: m.SuperAdminAssessments })));
+const SuperAdminReports = lazy(() => import('./pages/super_admin/Reports').then(m => ({ default: m.SuperAdminReports })));
+const SuperAdminProfile = lazy(() => import('./pages/super_admin/Profile').then(m => ({ default: m.SuperAdminProfile })));
 
 import { useAuth } from './context/AuthContext';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -66,10 +69,15 @@ const ProtectedRoute = ({ children, allowedRoles }: { children: React.ReactNode,
   return <>{children}</>;
 };
 
-// Guest Route Component (redirects to dashboard if already authenticated)
+// Guest Route Component (redirects to dashboard or pending invite link if already authenticated)
 const GuestRoute = ({ children }: { children: React.ReactNode }) => {
   const { user, isAuthenticated } = useAuth();
   if (isAuthenticated) {
+    const pendingJoin = sessionStorage.getItem('pending_join_redirect');
+    if (user?.role === 'candidate' && pendingJoin && pendingJoin.startsWith('/join/')) {
+      sessionStorage.removeItem('pending_join_redirect');
+      return <Navigate to={pendingJoin} replace />;
+    }
     if (user?.role === 'super_admin') return <Navigate to="/super-admin/dashboard" replace />;
     return <Navigate to="/dashboard" replace />;
   }
@@ -108,6 +116,13 @@ const RoleBasedCreateAssessment = () => {
   return <Navigate to="/assessments" replace />;
 };
 
+// Role-based Submission Review Wrapper
+const RoleBasedSubmissionReview = () => {
+  const { user } = useAuth();
+  if (user?.role === 'rezulter') return <RezulterSubmissionReview />;
+  return <Navigate to="/assessments" replace />;
+};
+
 // Role-based Candidates Wrapper
 const RoleBasedCandidates = () => {
   const { user } = useAuth();
@@ -135,8 +150,9 @@ function App() {
   const { isAuthenticated } = useAuth();
 
   return (
-    <AnimatePresence mode="wait">
-      <Routes location={location} key={location.pathname}>
+    <Suspense fallback={<div className="w-full h-full flex items-center justify-center text-white/40 text-sm">Loading...</div>}>
+      <AnimatePresence mode="wait">
+        <Routes location={location}>
         {isAuthenticated ? (
           <>
             <Route path="/super-admin" element={
@@ -165,6 +181,7 @@ function App() {
               <Route path="/assessments/create" element={<PageTransition><RoleBasedCreateAssessment /></PageTransition>} />
               <Route path="/assessments/:id/edit" element={<PageTransition><RoleBasedCreateAssessment /></PageTransition>} />
               <Route path="/assessments/:id" element={<PageTransition><RezulterAssessmentDetails /></PageTransition>} />
+              <Route path="/assessments/:id/submissions/:candidateId" element={<PageTransition><RoleBasedSubmissionReview /></PageTransition>} />
               <Route path="/assessments/:id/take" element={<PageTransition><TakeAssessment /></PageTransition>} />
               <Route path="/assessments/:id/result" element={<PageTransition><AssessmentResult /></PageTransition>} />
               <Route path="/rezulters" element={<PageTransition><CandidateRezulters /></PageTransition>} />
@@ -180,6 +197,7 @@ function App() {
         ) : (
           <Route path="/" element={<PageTransition><Home /></PageTransition>} />
         )}
+        <Route path="/join/:token" element={<PageTransition><JoinAssessment /></PageTransition>} />
         <Route path="/login" element={<GuestRoute><PageTransition><Login /></PageTransition></GuestRoute>} />
         <Route path="/signup" element={<GuestRoute><PageTransition><Signup /></PageTransition></GuestRoute>} />
         <Route path="/docs" element={<PageTransition><Docs /></PageTransition>} />
@@ -191,7 +209,8 @@ function App() {
         <Route path="/rezulter/reset-password" element={<GuestRoute><PageTransition><ResetPassword role="rezulter" /></PageTransition></GuestRoute>} />
         <Route path="*" element={<PageTransition><Home /></PageTransition>} />
       </Routes>
-    </AnimatePresence>
+      </AnimatePresence>
+    </Suspense>
   );
 }
 

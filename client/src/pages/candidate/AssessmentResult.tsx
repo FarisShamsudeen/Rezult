@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { assessmentService, type AssessmentResultBreakdown } from '../../services/assessment.service';
-import { XCircle, ArrowLeft, Check, X, Clock } from 'lucide-react';
+import { XCircle, ArrowLeft, Check, X, Clock, ShieldAlert } from 'lucide-react';
 import { motion } from 'framer-motion';
 
 export function AssessmentResult() {
@@ -86,7 +86,7 @@ export function AssessmentResult() {
   const isPending = result.status === 'PENDING';
 
   return (
-    <div className="w-full h-full overflow-y-auto pr-4 pb-12 custom-scrollbar">
+    <div className="w-full h-full overflow-y-auto pr-1 sm:pr-4 pb-12 custom-scrollbar">
       <div className="w-full max-w-5xl mx-auto flex flex-col">
       {/* Top Navigation */}
       <button
@@ -100,7 +100,7 @@ export function AssessmentResult() {
       <motion.div
         initial={{ opacity: 0, scale: 0.95 }}
         animate={{ opacity: 1, scale: 1 }}
-        className="bg-[#0A0D14] border border-white/5 rounded-[36px] p-8 md:p-12 mb-10 shadow-2xl relative overflow-hidden"
+        className="bg-[#0A0D14] border border-white/5 rounded-[24px] sm:rounded-[36px] p-5 sm:p-8 md:p-12 mb-8 sm:mb-10 shadow-2xl relative overflow-hidden"
       >
         <div className={`absolute top-0 inset-x-0 h-3 ${
           isPending ? 'bg-amber-500' : isPassed ? 'bg-gradient-to-r from-[#00EBD5] to-[#0072FF]' : 'bg-red-500'
@@ -115,7 +115,7 @@ export function AssessmentResult() {
                   ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/30' 
                   : 'bg-red-500/10 text-red-400 border border-red-500/30'
             }`}>
-              {isPending ? 'PENDING MANUAL REVIEW' : result.status}
+              {isPending ? 'PENDING MANUAL REVIEW' : result.terminatedForProctoring ? 'FAILED • PROCTORING TERMINATION' : result.status}
             </span>
 
             <h1 className="text-3xl md:text-4xl font-extrabold text-white mb-2">
@@ -165,6 +165,31 @@ export function AssessmentResult() {
           </div>
         </div>
       </motion.div>
+
+      {/* Proctoring Termination / Strikes Notice */}
+      {(result.terminatedForProctoring || (result.proctoringStrikes ?? 0) > 0) && (
+        <div className={`rounded-[28px] p-6 mb-10 border ${
+          result.terminatedForProctoring
+            ? 'bg-red-500/10 border-red-500/30 text-red-200'
+            : 'bg-amber-500/10 border-amber-500/30 text-amber-200'
+        }`}>
+          <div className="flex items-start gap-4">
+            <ShieldAlert className={`w-6 h-6 shrink-0 mt-0.5 ${result.terminatedForProctoring ? 'text-red-400' : 'text-amber-400'}`} />
+            <div className="flex-1">
+              <h3 className="text-base font-bold text-white mb-1">
+                {result.terminatedForProctoring
+                  ? `Exam Terminated Due to Proctoring Violations (${result.proctoringStrikes ?? 10}/10 Strikes)`
+                  : `Proctoring Strikes Recorded: ${result.proctoringStrikes} / 10`}
+              </h3>
+              <p className="text-xs opacity-80">
+                {result.terminatedForProctoring
+                  ? 'You reached the maximum allowed 10 proctoring strikes during the assessment, so your attempt was automatically terminated and marked as FAILED.'
+                  : `${result.proctoringStrikes} out of 10 proctoring strikes were recorded during this assessment.`}
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Question by Question Review Header */}
       <div className="flex items-center justify-between mb-6">
