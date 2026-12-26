@@ -11,6 +11,12 @@ export interface IAssessmentResult extends Document {
   submittedAt?: Date;
   timeSpentSeconds?: number;
   tabSwitches?: number;
+  proctoringStrikes?: number;
+  proctoringViolations?: string[];
+  terminatedForProctoring?: boolean;
+  aiAutoGraded?: boolean;
+  humanVerified?: boolean;
+  humanVerifiedAt?: Date;
 }
 
 const AssessmentResultSchema = new Schema<IAssessmentResult>({
@@ -21,7 +27,13 @@ const AssessmentResultSchema = new Schema<IAssessmentResult>({
   startedAt: { type: Date, default: Date.now },
   submittedAt: { type: Date },
   timeSpentSeconds: { type: Number, default: 0 },
-  tabSwitches: { type: Number, default: 0 }
+  tabSwitches: { type: Number, default: 0 },
+  proctoringStrikes: { type: Number, default: 0 },
+  proctoringViolations: [{ type: String }],
+  terminatedForProctoring: { type: Boolean, default: false },
+  aiAutoGraded: { type: Boolean, default: false },
+  humanVerified: { type: Boolean, default: false },
+  humanVerifiedAt: { type: Date }
 }, { timestamps: true });
 
 export const AssessmentResult = model<IAssessmentResult>('AssessmentResult', AssessmentResultSchema);

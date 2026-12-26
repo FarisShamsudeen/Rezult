@@ -1,8 +1,10 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { assessmentService, type AssessmentForTakingResponse } from '../../services/assessment.service';
-import { Clock, AlertTriangle, CheckCircle, ChevronLeft, ChevronRight, Send, ArrowLeft, Shield } from 'lucide-react';
+import { Clock, AlertTriangle, CheckCircle, ChevronLeft, ChevronRight, Send, ArrowLeft, Shield, ShieldAlert, Video, VideoOff, Maximize2, Eye, RefreshCw } from 'lucide-react';
 import { motion } from 'framer-motion';
+import { useProctoring } from '../../hooks/useProctoring';
+import { ConfirmModal } from '../../components/modals/ConfirmModal';
 
 export function TakeAssessment() {
   const { id } = useParams<{ id: string }>();
@@ -25,10 +27,35 @@ export function TakeAssessment() {
 
   // Timer in seconds
   const [timeLeft, setTimeLeft] = useState<number>(0);
-  const [tabSwitches, setTabSwitches] = useState(0);
-  const [showWarning, setShowWarning] = useState(false);
-
+  const [examStarted, setExamStarted] = useState(false);
+  const [agreedToProctoring, setAgreedToProctoring] = useState(false);
+  const [isSubmitConfirmOpen, setIsSubmitConfirmOpen] = useState(false);
   const timerRef = useRef<any>(null);
+  const submitLatestRef = useRef<(isAuto?: boolean, terminated?: boolean, strikeOverride?: number, violationsOverride?: string[]) => void>(() => {});
+
+  const handleMaxStrikes = useCallback((finalStrikes: number, finalViolations: string[]) => {
+    submitLatestRef.current(true, true, finalStrikes, finalViolations);
+  }, []);
+
+  const {
+    videoRef,
+    strikes,
+    maxStrikes,
+    tabSwitches,
+    violations,
+    warningMessage,
+    dismissWarning,
+    cameraStatus,
+    retryCamera,
+    faceStatus,
+    lookAwayMs,
+    isFullscreen,
+    enterFullscreen,
+  } = useProctoring({
+    cameraEnabled: !loading && Boolean(data) && !submitting,
+    proctoringActive: examStarted && !submitting,
+    onMaxStrikes: handleMaxStrikes,
+  });
 
   useEffect(() => {
     if (!id) return;
@@ -78,24 +105,6 @@ export function TakeAssessment() {
     loadAssessment();
   }, [id, navigate]);
 
-  // Anti-cheat: Tab-switching detection
-  useEffect(() => {
-    const handleVisibilityChange = () => {
-      if (document.hidden) {
-        setTabSwitches((prev) => {
-          const updated = prev + 1;
-          setShowWarning(true);
-          return updated;
-        });
-      }
-    };
-
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-    return () => {
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-    };
-  }, []);
-
   // Persist in-progress answers so a page refresh does not lose work
   useEffect(() => {
     if (!id || loading || !data) return;
@@ -106,9 +115,9 @@ export function TakeAssessment() {
     }
   }, [answers, id, loading, data]);
 
-  // Timer Countdown
+  // Timer Countdown (starts only after candidate passes camera check & clicks Start)
   useEffect(() => {
-    if (loading || !data || timeLeft <= 0) return;
+    if (loading || !data || !examStarted || timeLeft <= 0) return;
 
     timerRef.current = setInterval(() => {
       setTimeLeft((prev) => {
@@ -124,7 +133,7 @@ export function TakeAssessment() {
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
     };
-  }, [loading, data]);
+  }, [loading, data, examStarted]);
 
   const handleAutoSubmit = () => {
     handleSubmit(true);
@@ -168,13 +177,20 @@ export function TakeAssessment() {
     }));
   };
 
-  const handleSubmit = async (isAuto = false) => {
+  const handleSubmit = async (
+    isAuto = false,
+    terminated = false,
+    strikeOverride?: number,
+    violationsOverride?: string[]
+  ) => {
     if (!id || !data || submitting) return;
 
     if (!isAuto) {
-      const confirm = window.confirm('Are you sure you want to finish and submit your assessment?');
-      if (!confirm) return;
+      setIsSubmitConfirmOpen(true);
+      return;
     }
+
+    setIsSubmitConfirmOpen(false);
 
     try {
       setSubmitting(true);
@@ -193,6 +209,9 @@ export function TakeAssessment() {
         answers: payloadAnswers,
         timeSpentSeconds: (data.assessment.durationInMinutes * 60) - timeLeft,
         tabSwitches,
+        proctoringStrikes: strikeOverride ?? strikes,
+        proctoringViolations: violationsOverride ?? violations,
+        terminatedForProctoring: terminated,
       });
 
       localStorage.removeItem(`exam_draft_${id}`);
@@ -202,6 +221,8 @@ export function TakeAssessment() {
       setSubmitting(false);
     }
   };
+
+  submitLatestRef.current = handleSubmit;
 
   const formatTimer = (seconds: number) => {
     const mins = Math.floor(seconds / 60);
@@ -234,6 +255,169 @@ export function TakeAssessment() {
     );
   }
 
+  const canStartExam = cameraStatus === 'active' && faceStatus === 'centered' && agreedToProctoring;
+
+  if (!examStarted) {
+    return (
+      <div className="w-full h-full overflow-y-auto pr-2 pb-12 custom-scrollbar">
+        <div className="w-full max-w-4xl mx-auto py-4">
+          <button
+            onClick={() => navigate('/assessments')}
+            className="flex items-center gap-2 text-white/60 hover:text-white transition-colors mb-6 text-sm font-medium"
+          >
+            <ArrowLeft className="w-4 h-4" /> Back to Assessments
+          </button>
+
+          <div className="bg-[#0A0D14] border border-white/10 rounded-[28px] p-6 sm:p-8 shadow-2xl">
+            <div className="flex items-center gap-3 mb-2">
+              <span className="px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-[#00EBD5]/10 text-[#00EBD5] border border-[#00EBD5]/30 flex items-center gap-1.5">
+                <ShieldAlert className="w-3.5 h-3.5" /> Proctored Exam Check
+              </span>
+              <span className="text-xs text-white/50 font-medium">
+                {data.questions.length} Questions • {data.assessment.durationInMinutes} Minutes
+              </span>
+            </div>
+
+            <h1 className="text-2xl sm:text-3xl font-bold text-white mb-2">{data.assessment.title}</h1>
+            <p className="text-sm text-white/60 mb-6">
+              Before starting, verify your camera and review the proctoring rules below. The exam cannot begin without a working camera and your face centered in view.
+            </p>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+              {/* Live Camera Verification */}
+              <div className="bg-[#13111C] border border-white/10 rounded-2xl p-4 flex flex-col">
+                <div className="flex items-center justify-between mb-3">
+                  <span className="text-xs font-bold uppercase tracking-wider text-white/70 flex items-center gap-1.5">
+                    <Video className="w-3.5 h-3.5 text-[#00EBD5]" /> Camera Preview
+                  </span>
+                  <span className={`text-xs font-bold px-2.5 py-0.5 rounded-full ${
+                    cameraStatus !== 'active'
+                      ? 'bg-red-500/15 text-red-400 border border-red-500/30'
+                      : faceStatus === 'centered'
+                        ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
+                        : 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
+                  }`}>
+                    {cameraStatus === 'initializing' && 'Starting Camera...'}
+                    {cameraStatus === 'denied' && 'Camera Denied'}
+                    {cameraStatus === 'unsupported' && 'Camera Unsupported'}
+                    {cameraStatus === 'active' && faceStatus === 'centered' && 'Ready • Face Centered'}
+                    {cameraStatus === 'active' && faceStatus === 'away' && 'Look at Camera'}
+                    {cameraStatus === 'active' && faceStatus === 'multiple' && 'Multiple Faces'}
+                  </span>
+                </div>
+
+                <div className="relative aspect-video w-full rounded-xl overflow-hidden bg-black/70 border border-white/10 flex items-center justify-center">
+                  <video
+                    ref={videoRef}
+                    muted
+                    playsInline
+                    autoPlay
+                    className={`w-full h-full object-cover scale-x-[-1] transition-opacity ${
+                      cameraStatus === 'active' ? 'opacity-100' : 'opacity-0'
+                    }`}
+                  />
+                  {cameraStatus !== 'active' && (
+                    <div className="absolute inset-0 flex flex-col items-center justify-center p-4 text-center">
+                      <VideoOff className="w-8 h-8 text-red-400 mb-2" />
+                      <p className="text-xs text-white/75 font-medium mb-3">
+                        {cameraStatus === 'initializing'
+                          ? 'Requesting camera permission...'
+                          : 'Camera access is required to take this exam. Allow camera access in your browser and retry.'}
+                      </p>
+                      {(cameraStatus === 'denied' || cameraStatus === 'unsupported') && (
+                        <button
+                          type="button"
+                          onClick={retryCamera}
+                          className="flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#00EBD5] text-black text-xs font-bold hover:opacity-90 transition-opacity"
+                        >
+                          <RefreshCw className="w-3.5 h-3.5" /> Retry Camera Access
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {cameraStatus === 'active' && faceStatus !== 'centered' && (
+                  <p className="text-xs text-amber-300 mt-3">
+                    {faceStatus === 'multiple'
+                      ? 'Multiple faces detected. Ensure only you are visible in the camera frame.'
+                      : 'Position your face in the center of the camera and look straight at the screen to unlock Start.'}
+                  </p>
+                )}
+              </div>
+
+              {/* Precautions & Proctoring Rules */}
+              <div className="bg-[#13111C] border border-white/10 rounded-2xl p-5 flex flex-col justify-between">
+                <div>
+                  <h2 className="text-sm font-bold text-white uppercase tracking-wider mb-3 flex items-center gap-2">
+                    <Eye className="w-4 h-4 text-[#00EBD5]" /> Precautions & Rules
+                  </h2>
+                  <ul className="space-y-2.5 text-xs text-white/75 leading-relaxed">
+                    <li className="flex items-start gap-2">
+                      <span className="text-[#00EBD5] font-bold">•</span>
+                      <span><strong className="text-white">Camera Must Stay On:</strong> Your webcam must remain unobstructed throughout the entire assessment.</span>
+                    </li>
+                    <li className="flex items-start gap-2">
+                      <span className="text-[#00EBD5] font-bold">•</span>
+                      <span><strong className="text-white">3-Second Look-Away Rule:</strong> Turning your head away, looking off-screen, leaving the frame, or having multiple faces for <strong>3 seconds</strong> triggers a strike.</span>
+                    </li>
+                    <li className="flex items-start gap-2">
+                      <span className="text-[#00EBD5] font-bold">•</span>
+                      <span><strong className="text-white">10-Strike Auto-Termination:</strong> Reaching <strong>{maxStrikes} strikes</strong> immediately terminates and submits your exam as <strong>FAILED</strong>.</span>
+                    </li>
+                    <li className="flex items-start gap-2">
+                      <span className="text-[#00EBD5] font-bold">•</span>
+                      <span><strong className="text-white">No Tab Switching or Blur:</strong> Switching tabs, minimizing, or using split-screen gives an immediate strike.</span>
+                    </li>
+                    <li className="flex items-start gap-2">
+                      <span className="text-[#00EBD5] font-bold">•</span>
+                      <span><strong className="text-white">Fullscreen & Input Lock:</strong> Exiting fullscreen, copy/paste, right-click, and DevTools shortcuts are blocked and penalized.</span>
+                    </li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+
+            <label className="flex items-start gap-3 p-4 rounded-2xl bg-white/[0.03] border border-white/10 cursor-pointer mb-6">
+              <input
+                type="checkbox"
+                checked={agreedToProctoring}
+                onChange={(e) => setAgreedToProctoring(e.target.checked)}
+                className="mt-0.5 w-4 h-4 accent-[#00EBD5] rounded"
+              />
+              <span className="text-xs sm:text-sm text-white/80">
+                I have read the precautions above. I understand that looking away, switching tabs, or disabling my camera will issue strikes and that <strong>{maxStrikes} strikes</strong> will terminate my assessment.
+              </span>
+            </label>
+
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
+              <p className="text-xs text-white/50">
+                {canStartExam
+                  ? 'Camera verified and face centered. You are ready to begin.'
+                  : 'Complete camera verification, center your face, and accept the rules to start.'}
+              </p>
+              <button
+                type="button"
+                disabled={!canStartExam}
+                onClick={() => {
+                  enterFullscreen();
+                  setExamStarted(true);
+                }}
+                className={`w-full sm:w-auto px-8 py-3.5 rounded-full font-bold text-sm transition-all flex items-center justify-center gap-2 ${
+                  canStartExam
+                    ? 'bg-gradient-to-r from-[#00EBD5] to-[#00A3FF] text-black hover:shadow-[0_0_25px_rgba(0,235,213,0.4)]'
+                    : 'bg-white/10 text-white/40 cursor-not-allowed'
+                }`}
+              >
+                <Shield className="w-4 h-4" /> Start Proctored Assessment
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   const currentQ = data.questions[currentIdx];
   const isLastQuestion = currentIdx === data.questions.length - 1;
   const currentAnswer = answers[currentQ._id] || { mcq: [], oneWord: '', descriptive: '' };
@@ -247,38 +431,98 @@ export function TakeAssessment() {
   const answeredCount = Object.keys(answers).filter(isAnswered).length;
 
   return (
-    <div className="w-full h-full overflow-y-auto pr-4 pb-12 custom-scrollbar">
+    <div className="w-full h-full overflow-y-auto pr-1 sm:pr-4 pb-12 custom-scrollbar select-none">
       <div className="w-full max-w-6xl mx-auto flex flex-col">
-      {/* Anti-cheat Alert Banner */}
-      {showWarning && (
+      {/* Proctoring Strike Alert Banner */}
+      {(warningMessage || lookAwayMs >= 800) && (
         <motion.div
           initial={{ opacity: 0, y: -20 }}
           animate={{ opacity: 1, y: 0 }}
-          className="bg-amber-500/20 border border-amber-500/50 rounded-2xl p-4 mb-6 flex items-center justify-between text-amber-200"
+          className={`border rounded-2xl p-4 mb-6 flex items-center justify-between ${
+            strikes >= 7
+              ? 'bg-red-500/20 border-red-500/50 text-red-200'
+              : 'bg-amber-500/20 border-amber-500/50 text-amber-200'
+          }`}
         >
           <div className="flex items-center gap-3">
-            <Shield className="w-5 h-5 text-amber-400 shrink-0" />
+            <Shield className="w-5 h-5 shrink-0" />
             <span className="text-sm font-medium">
-              Warning: Tab switch detected ({tabSwitches} times). Navigating away from the exam tab is logged for academic integrity.
+              {lookAwayMs >= 800
+                ? `${faceStatus === 'multiple' ? 'Multiple faces detected!' : 'Look at the screen!'} Strike in ${Math.max(0.1, (3000 - lookAwayMs) / 1000).toFixed(1)}s`
+                : warningMessage}
             </span>
           </div>
-          <button
-            onClick={() => setShowWarning(false)}
-            className="text-xs font-bold underline ml-4 hover:text-white"
-          >
-            Dismiss
-          </button>
+          {warningMessage && (
+            <button
+              onClick={dismissWarning}
+              className="text-xs font-bold underline ml-4 hover:text-white"
+            >
+              Dismiss
+            </button>
+          )}
         </motion.div>
       )}
 
       {/* Top Header Bar */}
-      <header className="bg-[#0A0D14] border border-white/5 rounded-[24px] p-6 mb-8 flex flex-col md:flex-row md:items-center justify-between gap-4 sticky top-0 z-20 backdrop-blur-md">
-        <div>
-          <span className="text-xs uppercase tracking-wider font-bold text-[#00EBD5]">Active Assessment</span>
-          <h1 className="text-2xl font-bold text-white">{data.assessment.title}</h1>
+      <header className="bg-[#0A0D14] border border-white/5 rounded-[20px] sm:rounded-[24px] p-4 sm:p-5 mb-6 sm:mb-8 flex flex-col lg:flex-row lg:items-center justify-between gap-4 sticky top-0 z-20 backdrop-blur-md">
+        <div className="flex items-center gap-4">
+          {/* Live Proctoring Camera Preview (Laptop & Mobile front camera) */}
+          <div className="relative w-20 h-14 rounded-xl overflow-hidden bg-[#13111C] border border-white/10 shrink-0 flex items-center justify-center">
+            <video
+              ref={videoRef}
+              muted
+              playsInline
+              autoPlay
+              className={`w-full h-full object-cover scale-x-[-1] ${cameraStatus === 'active' ? 'opacity-100' : 'opacity-0'}`}
+            />
+            {cameraStatus !== 'active' && (
+              <VideoOff className="absolute w-5 h-5 text-white/40" />
+            )}
+            <span
+              className={`absolute top-1.5 right-1.5 w-2 h-2 rounded-full ${
+                cameraStatus !== 'active'
+                  ? 'bg-amber-400'
+                  : faceStatus === 'centered'
+                    ? 'bg-emerald-400'
+                    : 'bg-red-500 animate-ping'
+              }`}
+              title={`Camera: ${cameraStatus}`}
+            />
+          </div>
+
+          <div>
+            <span className="text-xs uppercase tracking-wider font-bold text-[#00EBD5] flex items-center gap-1.5">
+              <Video className="w-3.5 h-3.5" /> Proctored Assessment
+            </span>
+            <h1 className="text-xl lg:text-2xl font-bold text-white">{data.assessment.title}</h1>
+          </div>
         </div>
 
-        <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center gap-3">
+          {/* Strikes Counter */}
+          <div className={`rounded-full px-4 py-2 text-xs font-bold border ${
+            strikes >= 7
+              ? 'bg-red-500/15 border-red-500/40 text-red-400'
+              : strikes >= 4
+                ? 'bg-amber-500/15 border-amber-500/40 text-amber-300'
+                : 'bg-[#13111C] border-white/10 text-white/80'
+          }`}>
+            Strikes: <span className="font-mono">{strikes}</span> / {maxStrikes}
+          </div>
+
+          {/* Fullscreen Button (Laptop & Android) */}
+          {!isFullscreen && (
+            <button
+              type="button"
+              onClick={enterFullscreen}
+              className="bg-[#13111C] hover:bg-white/5 border border-white/10 rounded-full px-3.5 py-2 text-xs font-semibold text-white/80 flex items-center gap-1.5"
+              title="Enter Fullscreen"
+            >
+              <Maximize2 className="w-3.5 h-3.5 text-[#00EBD5]" />
+              <span className="hidden sm:inline">Fullscreen</span>
+            </button>
+          )}
+
           {/* Answered progress */}
           <div className="bg-[#13111C] border border-white/5 rounded-full px-4 py-2 text-xs font-semibold text-white/70">
             Answered: <span className="text-[#00EBD5]">{answeredCount}</span> / {data.questions.length}
@@ -459,6 +703,17 @@ export function TakeAssessment() {
         </div>
       </div>
       </div>
+
+      <ConfirmModal
+        isOpen={isSubmitConfirmOpen}
+        onClose={() => setIsSubmitConfirmOpen(false)}
+        onConfirm={() => handleSubmit(true)}
+        title="Submit Assessment?"
+        message="Are you sure you want to finish and submit your assessment? You will not be able to change your answers afterward."
+        confirmLabel="Submit"
+        variant="primary"
+        loading={submitting}
+      />
     </div>
   );
 }
