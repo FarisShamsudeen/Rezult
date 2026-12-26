@@ -1,15 +1,46 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { authService } from '../../services/auth.service';
-import { User, Mail, Shield, ShieldCheck, Edit2, Key, Check, X, Phone } from 'lucide-react';
+import { LogoutModal } from '../../components/modals/LogoutModal';
+import { User, Mail, Shield, ShieldCheck, Edit2, Key, Check, X, Phone, Camera, Trash2, LogOut } from 'lucide-react';
 
-export function CandidateProfile() {
-  const { user, updateUser } = useAuth();
+function resizeImageToDataUrl(file: File, maxSize = 256): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          reject(new Error('Canvas unavailable'));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL('image/jpeg', 0.82));
+      };
+      img.onerror = () => reject(new Error('Invalid image file'));
+      img.src = String(reader.result);
+    };
+    reader.onerror = () => reject(new Error('Failed to read file'));
+    reader.readAsDataURL(file);
+  });
+}
+
+export function CandidateProfile({ embedded = false }: { embedded?: boolean } = {}) {
+  const { user, updateUser, logout } = useAuth();
+  const navigate = useNavigate();
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [isEditing, setIsEditing] = useState(false);
   const [name, setName] = useState(user?.name || '');
   const [phoneNumber, setPhoneNumber] = useState(user?.phoneNumber || '');
+  const [profileImage, setProfileImage] = useState(user?.profileImage || '');
   const [profileMsg, setProfileMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [savingProfile, setSavingProfile] = useState(false);
 
@@ -19,6 +50,7 @@ export function CandidateProfile() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [pwMsg, setPwMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [savingPw, setSavingPw] = useState(false);
+  const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
 
   useEffect(() => {
     const loadProfile = async () => {
@@ -27,7 +59,13 @@ export function CandidateProfile() {
         if (res.success && res.data) {
           setName(res.data.name || '');
           setPhoneNumber(res.data.phoneNumber || '');
-          updateUser({ name: res.data.name, phoneNumber: res.data.phoneNumber });
+          setProfileImage(res.data.profileImage || '');
+          updateUser({
+            name: res.data.name,
+            phoneNumber: res.data.phoneNumber,
+            profileImage: res.data.profileImage,
+            authProvider: res.data.authProvider,
+          });
         }
       } catch {
         // Fallback to context user
@@ -39,10 +77,63 @@ export function CandidateProfile() {
   const getInitials = (val: string) => {
     return val
       .split(' ')
+      .filter(Boolean)
       .map((n) => n[0])
       .join('')
       .toUpperCase()
       .substring(0, 2);
+  };
+
+  const handlePhotoSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const dataUrl = await resizeImageToDataUrl(file);
+      setProfileImage(dataUrl);
+      if (!isEditing) {
+        setSavingProfile(true);
+        const res = await authService.updateProfile({
+          name: name || user?.name || '',
+          phoneNumber,
+          profileImage: dataUrl,
+        });
+        if (res.success && res.data) {
+          updateUser({
+            name: res.data.name,
+            phoneNumber: res.data.phoneNumber,
+            profileImage: res.data.profileImage,
+          });
+          setProfileMsg({ type: 'success', text: 'Profile photo updated' });
+        }
+      }
+    } catch {
+      setProfileMsg({ type: 'error', text: 'Could not process selected image' });
+    } finally {
+      setSavingProfile(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleRemovePhoto = async () => {
+    setProfileImage('');
+    if (!isEditing) {
+      try {
+        setSavingProfile(true);
+        const res = await authService.updateProfile({
+          name: name || user?.name || '',
+          phoneNumber,
+          profileImage: '',
+        });
+        if (res.success && res.data) {
+          updateUser({ profileImage: undefined });
+          setProfileMsg({ type: 'success', text: 'Profile photo removed' });
+        }
+      } catch {
+        setProfileMsg({ type: 'error', text: 'Failed to remove photo' });
+      } finally {
+        setSavingProfile(false);
+      }
+    }
   };
 
   const handleSaveProfile = async (e: React.FormEvent) => {
@@ -50,9 +141,13 @@ export function CandidateProfile() {
     try {
       setSavingProfile(true);
       setProfileMsg(null);
-      const res = await authService.updateProfile({ name, phoneNumber });
+      const res = await authService.updateProfile({ name, phoneNumber, profileImage });
       if (res.success && res.data) {
-        updateUser({ name: res.data.name, phoneNumber: res.data.phoneNumber });
+        updateUser({
+          name: res.data.name,
+          phoneNumber: res.data.phoneNumber,
+          profileImage: res.data.profileImage,
+        });
         setIsEditing(false);
         setProfileMsg({ type: 'success', text: 'Profile updated successfully' });
       }
@@ -61,6 +156,12 @@ export function CandidateProfile() {
     } finally {
       setSavingProfile(false);
     }
+  };
+
+  const handleConfirmLogout = () => {
+    setIsLogoutModalOpen(false);
+    logout();
+    navigate('/');
   };
 
   const handleChangePassword = async (e: React.FormEvent) => {
@@ -86,7 +187,7 @@ export function CandidateProfile() {
   };
 
   return (
-    <div className="flex flex-col gap-8 w-full max-w-[1400px] mx-auto h-full overflow-y-auto pb-8 pr-8 custom-scrollbar">
+    <div className={embedded ? 'flex flex-col gap-8 w-full' : 'flex flex-col gap-6 lg:gap-8 w-full max-w-[1400px] mx-auto h-full overflow-y-auto pb-8 pr-1 sm:pr-4 lg:pr-8 custom-scrollbar'}>
       {/* Header */}
       <header className="flex flex-col gap-2 mb-4">
         <h1 className="text-[28px] font-bold text-white mb-1 tracking-wide">
@@ -111,17 +212,56 @@ export function CandidateProfile() {
               <div className="relative mb-6 mt-4">
                 <div className="w-[120px] h-[120px] rounded-full bg-gradient-to-br from-[#00EBD5] to-[#0072FF] p-[3px] shadow-[0_0_20px_rgba(0,235,213,0.3)]">
                   <div className="w-full h-full bg-[#050505] rounded-full flex items-center justify-center text-white text-4xl font-orbitron font-bold tracking-widest relative overflow-hidden">
-                    <div className="absolute inset-0 bg-gradient-to-b from-white/10 to-transparent pointer-events-none" />
-                    {user?.name ? getInitials(user.name) : 'U'}
+                    {profileImage ? (
+                      <img src={profileImage} alt={user?.name || 'Profile'} className="w-full h-full object-cover" />
+                    ) : (
+                      <>
+                        <div className="absolute inset-0 bg-gradient-to-b from-white/10 to-transparent pointer-events-none" />
+                        {user?.name ? getInitials(user.name) : 'U'}
+                      </>
+                    )}
                   </div>
                 </div>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={handlePhotoSelect}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  title="Change profile photo"
+                  className="absolute bottom-0 right-0 w-9 h-9 rounded-full bg-[#00EBD5] text-black flex items-center justify-center shadow-lg hover:brightness-110 transition-all"
+                >
+                  <Camera className="w-4 h-4" />
+                </button>
               </div>
+
+              {profileImage && (
+                <button
+                  type="button"
+                  onClick={handleRemovePhoto}
+                  className="text-xs text-white/40 hover:text-red-400 flex items-center gap-1 mb-3 transition-colors"
+                >
+                  <Trash2 className="w-3 h-3" /> Remove Photo
+                </button>
+              )}
 
               <h2 className="text-2xl font-bold text-white mb-2">{user?.name || 'User'}</h2>
               <div className="flex items-center gap-2 text-[#00EBD5] text-sm font-medium mb-6 bg-[#00EBD5]/10 px-4 py-1.5 rounded-full">
                 <ShieldCheck className="w-4 h-4" />
                 <span className="capitalize">{user?.role}</span>
               </div>
+
+              <button
+                type="button"
+                onClick={() => setIsLogoutModalOpen(true)}
+                className="w-full mt-auto py-3 px-5 rounded-2xl bg-red-500/10 hover:bg-red-500/20 border border-red-500/25 text-red-400 text-sm font-bold flex items-center justify-center gap-2 transition-colors"
+              >
+                <LogOut className="w-4 h-4" /> Log Out
+              </button>
             </div>
           </motion.div>
         </div>
@@ -132,7 +272,7 @@ export function CandidateProfile() {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.1 }}
-            className="bg-[#0A0D14] border border-white/5 rounded-[32px] p-8 relative overflow-hidden shadow-2xl"
+            className="bg-[#0A0D14] border border-white/5 rounded-[24px] sm:rounded-[32px] p-5 sm:p-8 relative overflow-hidden shadow-2xl"
           >
             <div className="flex items-center justify-between mb-6">
               <h3 className="text-xl font-bold text-white flex items-center gap-3">
@@ -217,6 +357,7 @@ export function CandidateProfile() {
                       setIsEditing(false);
                       setName(user?.name || '');
                       setPhoneNumber(user?.phoneNumber || '');
+                      setProfileImage(user?.profileImage || '');
                     }}
                     className="px-5 py-2.5 rounded-full bg-white/5 text-white/70 text-sm font-semibold flex items-center gap-1.5"
                   >
@@ -238,7 +379,7 @@ export function CandidateProfile() {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.2 }}
-            className="bg-[#0A0D14] border border-white/5 rounded-[32px] p-8 relative overflow-hidden shadow-2xl"
+            className="bg-[#0A0D14] border border-white/5 rounded-[24px] sm:rounded-[32px] p-5 sm:p-8 relative overflow-hidden shadow-2xl"
           >
             <div className="flex items-center justify-between mb-6">
               <h3 className="text-xl font-bold text-white flex items-center gap-3">
@@ -318,6 +459,12 @@ export function CandidateProfile() {
           </motion.div>
         </div>
       </div>
+
+      <LogoutModal
+        isOpen={isLogoutModalOpen}
+        onClose={() => setIsLogoutModalOpen(false)}
+        onConfirm={handleConfirmLogout}
+      />
     </div>
   );
 }

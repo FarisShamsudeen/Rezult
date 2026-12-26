@@ -4,55 +4,90 @@ import { useNavigate } from 'react-router-dom';
 import { notificationService, type NotificationItem } from '../../services/notification.service';
 import { getSocket } from '../../services/socket';
 import { getCachedData, setCachedData } from '../../utils/queryCache';
+import { useAuth } from '../../context/AuthContext';
 
 const NOTIF_CACHE_KEY = 'notifications:my';
+const NOTIF_SYNC_EVENT = 'rezult:notifications-sync';
+
+interface NotifCache {
+  notifications: NotificationItem[];
+  unreadCount: number;
+}
+
+function updateNotifCache(next: NotifCache) {
+  setCachedData(NOTIF_CACHE_KEY, next);
+  window.dispatchEvent(new CustomEvent<NotifCache>(NOTIF_SYNC_EVENT, { detail: next }));
+}
 
 export const NotificationBell = memo(function NotificationBell() {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [open, setOpen] = useState(false);
-  const cached = getCachedData<{ notifications: NotificationItem[]; unreadCount: number }>(NOTIF_CACHE_KEY);
+  const cached = getCachedData<NotifCache>(NOTIF_CACHE_KEY);
   const [notifications, setNotifications] = useState<NotificationItem[]>(cached?.notifications || []);
   const [unreadCount, setUnreadCount] = useState(cached?.unreadCount || 0);
   const containerRef = useRef<HTMLDivElement>(null);
+
+  const applyState = useCallback((next: NotifCache, broadcast = false) => {
+    setNotifications(next.notifications);
+    setUnreadCount(next.unreadCount);
+    if (broadcast) {
+      updateNotifCache(next);
+    }
+  }, []);
 
   const fetchNotifications = useCallback(async () => {
     try {
       const res = await notificationService.getMyNotifications();
       if (res.success && res.data) {
-        const nextNotifs = res.data.notifications || [];
-        const nextCount = res.data.unreadCount || 0;
-        setNotifications(nextNotifs);
-        setUnreadCount(nextCount);
-        setCachedData(NOTIF_CACHE_KEY, { notifications: nextNotifs, unreadCount: nextCount });
+        applyState(
+          {
+            notifications: res.data.notifications || [],
+            unreadCount: res.data.unreadCount || 0,
+          },
+          true
+        );
       }
     } catch {
       // Ignore silent background failure
     }
-  }, []);
+  }, [applyState]);
 
   useEffect(() => {
+    const syncHandler = (e: Event) => {
+      const detail = (e as CustomEvent<NotifCache>).detail;
+      if (detail) {
+        setNotifications(detail.notifications);
+        setUnreadCount(detail.unreadCount);
+      }
+    };
+    window.addEventListener(NOTIF_SYNC_EVENT, syncHandler);
+
     if (!getCachedData(NOTIF_CACHE_KEY)) {
       fetchNotifications();
     }
+
     const socket = getSocket();
+    let socketHandler: ((newNotif: NotificationItem) => void) | undefined;
     if (socket) {
-      const handler = (newNotif: NotificationItem) => {
-        setNotifications((prev) => {
-          const next = [newNotif, ...prev].slice(0, 30);
-          setUnreadCount((c) => {
-            const nextCount = c + 1;
-            setCachedData(NOTIF_CACHE_KEY, { notifications: next, unreadCount: nextCount });
-            return nextCount;
-          });
-          return next;
-        });
+      socketHandler = (newNotif: NotificationItem) => {
+        const current = getCachedData<NotifCache>(NOTIF_CACHE_KEY) || { notifications: [], unreadCount: 0 };
+        const next: NotifCache = {
+          notifications: [newNotif, ...current.notifications].slice(0, 30),
+          unreadCount: current.unreadCount + 1,
+        };
+        applyState(next, true);
       };
-      socket.on('notification:new', handler);
-      return () => {
-        socket.off('notification:new', handler);
-      };
+      socket.on('notification:new', socketHandler);
     }
-  }, [fetchNotifications]);
+
+    return () => {
+      window.removeEventListener(NOTIF_SYNC_EVENT, syncHandler);
+      if (socket && socketHandler) {
+        socket.off('notification:new', socketHandler);
+      }
+    };
+  }, [fetchNotifications, applyState]);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -68,8 +103,9 @@ export const NotificationBell = memo(function NotificationBell() {
     if (!notif.isRead) {
       try {
         await notificationService.markAsRead(notif._id);
-        setNotifications((prev) => prev.map((n) => (n._id === notif._id ? { ...n, isRead: true } : n)));
-        setUnreadCount((c) => Math.max(0, c - 1));
+        const nextNotifs = notifications.map((n) => (n._id === notif._id ? { ...n, isRead: true } : n));
+        const nextCount = nextNotifs.filter((n) => !n.isRead).length;
+        applyState({ notifications: nextNotifs, unreadCount: nextCount }, true);
       } catch {
         // Ignore
       }
@@ -78,15 +114,29 @@ export const NotificationBell = memo(function NotificationBell() {
     if (notif.relatedType === 'CHAT' && notif.relatedId) {
       navigate(`/chat?peerId=${notif.relatedId}`);
     } else if (notif.relatedType === 'EXAM' && notif.relatedId) {
-      navigate(`/assessments/${notif.relatedId}/result`);
+      if (user?.role === 'rezulter') {
+        navigate(`/assessments/${notif.relatedId}`);
+      } else if (user?.role === 'super_admin') {
+        navigate('/super-admin/assessments');
+      } else {
+        navigate(`/assessments/${notif.relatedId}/result`);
+      }
+    } else if (notif.relatedType === 'SUPPORT') {
+      if (user?.role === 'super_admin') {
+        navigate('/super-admin/reports');
+      } else if (user?.role === 'rezulter') {
+        navigate('/support');
+      } else {
+        navigate('/concerns');
+      }
     }
   };
 
   const handleMarkAllRead = async () => {
     try {
       await notificationService.markAllAsRead();
-      setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
-      setUnreadCount(0);
+      const nextNotifs = notifications.map((n) => ({ ...n, isRead: true }));
+      applyState({ notifications: nextNotifs, unreadCount: 0 }, true);
     } catch {
       // Ignore
     }

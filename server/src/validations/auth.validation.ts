@@ -50,9 +50,11 @@ export const resetPasswordSchema = z.object({
 
 export const updateProfileSchema = z.object({
   name: z.string()
+    .trim()
     .min(2, 'Name must be at least 2 characters')
-    .regex(/^[A-Za-z\s]+$/, 'Name can only contain letters and spaces'),
-  phoneNumber: z.string().trim().max(20).optional()
+    .max(80, 'Name must be at most 80 characters'),
+  phoneNumber: z.string().trim().max(20).optional(),
+  profileImage: z.string().max(1_500_000).optional()
 });
 
 export const changePasswordSchema = z.object({

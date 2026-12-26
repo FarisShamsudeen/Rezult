@@ -343,7 +343,7 @@ export class AuthService implements IAuthService {
       : mapToRezulterDTO(user as IRezulter);
   }
 
-  async updateProfile(id: string, role: string, data: { name: string; phoneNumber?: string }) {
+  async updateProfile(id: string, role: string, data: { name: string; phoneNumber?: string; profileImage?: string }) {
     const Repository = role === UserRole.CANDIDATE ? this.#candidateRepository : this.#rezulterRepository;
     const user = await Repository.findById(id);
     if (!user) {
@@ -353,6 +353,9 @@ export class AuthService implements IAuthService {
     user.name = data.name.trim();
     if (data.phoneNumber !== undefined) {
       user.phoneNumber = data.phoneNumber.trim();
+    }
+    if (data.profileImage !== undefined) {
+      user.profileImage = data.profileImage || undefined;
     }
     await user.save();
 

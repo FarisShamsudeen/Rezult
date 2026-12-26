@@ -9,6 +9,8 @@ interface User {
   name: string;
   email: string;
   phoneNumber?: string;
+  profileImage?: string;
+  authProvider?: string;
   role: 'candidate' | 'rezulter' | 'super_admin';
 }
 
