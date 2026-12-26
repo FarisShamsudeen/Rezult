@@ -6,6 +6,7 @@ export interface Candidate {
   email: string;
   role: string;
   isActive: boolean;
+  profileImage?: string;
   createdAt: string;
 }
 
@@ -30,7 +31,14 @@ export const candidateService = {
     return response.data;
   },
 
-  getRezulterCandidates: async (params?: { page?: number; limit?: number; search?: string }) => {
+  getRezulterCandidates: async (params?: {
+    page?: number;
+    limit?: number;
+    search?: string;
+    isActive?: boolean;
+    sortField?: string;
+    sortOrder?: 'asc' | 'desc';
+  }) => {
     const response = await api.get('/candidates/rezulter', { params });
     return response.data;
   },

@@ -9,6 +9,7 @@ interface MyRezulterItem {
   id: string;
   name: string;
   email: string;
+  profileImage?: string;
   status: string;
   upcomingExams: number;
   lastResult: string;
@@ -61,24 +62,24 @@ export function Rezulters() {
   );
 
   return (
-    <div className="flex flex-col w-full max-w-6xl mx-auto h-full overflow-y-auto pr-2 custom-scrollbar pb-8">
+    <div className="flex flex-col w-full max-w-6xl mx-auto h-full overflow-y-auto pr-1 sm:pr-2 custom-scrollbar pb-8">
       {/* Header */}
-      <header className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 pt-4 mb-8">
+      <header className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 lg:gap-6 pt-2 lg:pt-4 mb-6 lg:mb-8">
         <div>
-          <h1 className="text-3xl font-bold text-white mb-1 tracking-wide">
+          <h1 className="text-2xl sm:text-3xl font-bold text-white mb-1 tracking-wide">
             My Rezulters
           </h1>
-          <p className="text-white/50 text-sm font-medium">Organizations and examiners whose assessments you have joined.</p>
+          <p className="text-white/50 text-xs sm:text-sm font-medium">Organizations and examiners whose assessments you have joined.</p>
         </div>
 
-        <form onSubmit={handleJoinByCode} className="flex flex-col items-end gap-1">
-          <div className="flex items-center gap-2 bg-[#0A0D14] border border-white/5 rounded-[40px] pl-6 pr-2 py-1.5">
+        <form onSubmit={handleJoinByCode} className="flex flex-col items-stretch sm:items-end gap-1 w-full lg:w-auto">
+          <div className="flex items-center gap-2 bg-[#0A0D14] border border-white/5 rounded-[40px] pl-5 pr-2 py-1.5 w-full lg:w-auto">
             <input
               type="text"
               value={joinCode}
               onChange={(e) => setJoinCode(e.target.value)}
               placeholder="Enter assessment invite code"
-              className="bg-transparent text-sm text-white outline-none w-52 placeholder:text-white/30 font-medium"
+              className="bg-transparent text-sm text-white outline-none flex-1 min-w-0 sm:w-52 placeholder:text-white/30 font-medium"
             />
             <button type="submit" className="text-white text-sm font-medium hover:text-[#00F2FE] transition-colors px-4 py-2 rounded-full hover:bg-white/5">
               Join
@@ -138,9 +139,17 @@ export function Rezulters() {
             >
               <div>
                 <div className="flex justify-between items-start mb-6">
-                  <div className="w-12 h-12 rounded-2xl bg-[#13111C] border border-white/5 flex items-center justify-center">
-                    <Building2 className="w-6 h-6 text-[#00EBD5]" />
-                  </div>
+                  {inst.profileImage ? (
+                    <img
+                      src={inst.profileImage}
+                      alt={inst.name}
+                      className="w-12 h-12 rounded-2xl object-cover border border-[#00EBD5]/30 shrink-0"
+                    />
+                  ) : (
+                    <div className="w-12 h-12 rounded-2xl bg-[#13111C] border border-white/5 flex items-center justify-center shrink-0">
+                      <Building2 className="w-6 h-6 text-[#00EBD5]" />
+                    </div>
+                  )}
                   <div className={`px-4 py-1.5 rounded-full border text-[10px] font-bold tracking-widest uppercase ${
                     inst.status === 'ACTIVE'
                       ? 'border-[#00EBD5]/30 text-[#00EBD5] bg-[#00EBD5]/10'
@@ -179,7 +188,7 @@ export function Rezulters() {
 
               <div className="flex items-center justify-between gap-4">
                 <button
-                  onClick={() => navigate('/assessments')}
+                  onClick={() => navigate(`/assessments?rezulter=${encodeURIComponent(inst.name)}`)}
                   className="flex items-center gap-2 text-white/70 hover:text-white text-sm font-bold transition-colors group w-fit"
                 >
                   View assessments

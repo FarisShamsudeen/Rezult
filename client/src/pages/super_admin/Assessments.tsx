@@ -1,6 +1,8 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Search, Download, Copy, Check, Trash2, FileText } from 'lucide-react';
 import { superAdminService, type SuperAdminAssessmentItem } from '../../services/superAdmin.service';
+import { NotificationBell } from '../../components/common/NotificationBell';
+import { ConfirmModal } from '../../components/modals/ConfirmModal';
 
 export function SuperAdminAssessments() {
   const [activeTab, setActiveTab] = useState('ALL');
@@ -11,6 +13,8 @@ export function SuperAdminAssessments() {
   const [pagination, setPagination] = useState({ totalItems: 0, totalPages: 1, currentPage: 1, pageSize: 10 });
   const [loading, setLoading] = useState(true);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [assessmentToDelete, setAssessmentToDelete] = useState<{ id: string; title: string } | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const tabs = [
     { key: 'ALL', label: 'ALL EXAMS' },
@@ -58,13 +62,21 @@ export function SuperAdminAssessments() {
     setTimeout(() => setCopiedId(null), 1800);
   };
 
-  const handleDelete = async (id: string, title: string) => {
-    if (!window.confirm(`Permanently delete "${title}" and all its submissions?`)) return;
+  const handleDelete = (id: string, title: string) => {
+    setAssessmentToDelete({ id, title });
+  };
+
+  const confirmDelete = async () => {
+    if (!assessmentToDelete) return;
     try {
-      await superAdminService.deleteAssessment(id);
+      setDeleting(true);
+      await superAdminService.deleteAssessment(assessmentToDelete.id);
+      setAssessmentToDelete(null);
       await fetchAssessments();
     } catch (err: any) {
       alert(err.response?.data?.error || 'Failed to delete assessment');
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -91,12 +103,13 @@ export function SuperAdminAssessments() {
   };
 
   return (
-    <div className="flex flex-col w-full h-full p-8 overflow-y-auto">
+    <div className="flex flex-col w-full h-full p-4 sm:p-6 lg:p-8 overflow-y-auto">
       {/* Top Header */}
-      <header className="flex items-center justify-between mb-10">
+      <header className="flex items-center justify-between mb-6 lg:mb-10">
         <h1 className="text-[22px] font-bold text-white tracking-wide">
           Assessments
         </h1>
+        <NotificationBell />
       </header>
 
       {/* Main Title Section */}
@@ -271,6 +284,21 @@ export function SuperAdminAssessments() {
           </div>
         </div>
       </div>
+
+      <ConfirmModal
+        isOpen={Boolean(assessmentToDelete)}
+        onClose={() => setAssessmentToDelete(null)}
+        onConfirm={confirmDelete}
+        title="Delete Assessment?"
+        message={
+          assessmentToDelete
+            ? `Permanently delete "${assessmentToDelete.title}" and all its submissions? This cannot be undone.`
+            : ''
+        }
+        confirmLabel="Delete"
+        variant="danger"
+        loading={deleting}
+      />
     </div>
   );
 }

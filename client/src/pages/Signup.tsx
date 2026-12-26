@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Link, useNavigate } from 'react-router-dom';
 import { authService } from '../services/auth.service';
+import { useBackendReady } from '../hooks/useBackendReady';
 import { useGoogleLogin } from '@react-oauth/google';
 import { useAuth } from '../context/AuthContext';
 import { useForm } from 'react-hook-form';
@@ -26,6 +27,7 @@ export function Signup() {
   activeTabRef.current = activeTab;
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const { backendReady, retryCheck } = useBackendReady();
   const navigate = useNavigate();
   const { login } = useAuth();
 
@@ -42,6 +44,7 @@ export function Signup() {
   }, []);
 
   const onSubmit = async (data: SignupFormInputs) => {
+    if (!backendReady) return;
     setError('');
     setIsLoading(true);
 
@@ -89,10 +92,10 @@ export function Signup() {
     <div className="min-h-screen bg-black flex items-center justify-center p-4 lg:p-8">
       
       {/* Outer App Container with Glowing Gradient Border */}
-      <div className="w-full max-w-[1400px] h-[90vh] min-h-[650px] rounded-[42px] p-[2px] bg-gradient-to-r from-[#00FF87] via-[#00F2FE] to-[#0072FF] shadow-[0_0_40px_rgba(0,242,254,0.15)] relative">
+      <div className="w-full max-w-[1400px] min-h-[calc(100dvh-2rem)] md:h-[90vh] md:min-h-[650px] rounded-[28px] sm:rounded-[42px] p-[2px] bg-gradient-to-r from-[#00FF87] via-[#00F2FE] to-[#0072FF] shadow-[0_0_40px_rgba(0,242,254,0.15)] relative">
         
         {/* Inner Black Container */}
-        <div className="w-full h-full bg-[#050505] rounded-[40px] flex flex-col md:flex-row relative overflow-hidden">
+        <div className="w-full h-full bg-[#050505] rounded-[26px] sm:rounded-[40px] flex flex-col md:flex-row relative overflow-hidden">
           
           {/* Left Side - Isolated Gradient Hero Card */}
           <div className="hidden md:flex flex-1 p-5 lg:p-8">
@@ -112,7 +115,7 @@ export function Signup() {
           </div>
 
           {/* Right Side - Signup Form */}
-          <div className="w-full md:w-[500px] lg:w-[550px] p-8 lg:p-12 flex flex-col items-center relative shrink-0 overflow-y-auto custom-scrollbar">
+          <div className="w-full md:w-[460px] lg:w-[550px] p-5 sm:p-8 lg:p-12 flex flex-col items-center relative shrink-0 overflow-y-auto custom-scrollbar">
             
             <div className="w-full max-w-[420px] flex flex-col items-center my-auto py-4"> 
 
@@ -289,17 +292,40 @@ export function Signup() {
                           </AnimatePresence>
                         </div>
 
+                        {!backendReady && (
+                          <div className="mb-4 flex items-center justify-between gap-2 rounded-full bg-amber-500/10 border border-amber-500/30 px-4 py-2 text-xs font-medium text-amber-300">
+                            <span className="flex items-center gap-2">
+                              <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
+                              Connecting to backend server...
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => retryCheck()}
+                              className="text-[#00F2FE] hover:underline font-bold"
+                            >
+                              Retry
+                            </button>
+                          </div>
+                        )}
+
                         {/* Sign Up Button */}
-                        <button type="submit" disabled={isLoading} className="relative w-full py-3 rounded-full border border-[#00F2FE]/40 hover:border-transparent overflow-hidden group transition-all shadow-[0_0_15px_rgba(0,242,254,0.1)] hover:shadow-[0_0_25px_rgba(0,242,254,0.3)] disabled:opacity-70 disabled:cursor-not-allowed">
+                        <button type="submit" disabled={isLoading || !backendReady} className="relative w-full py-3 rounded-full border border-[#00F2FE]/40 hover:border-transparent overflow-hidden group transition-all shadow-[0_0_15px_rgba(0,242,254,0.1)] hover:shadow-[0_0_25px_rgba(0,242,254,0.3)] disabled:opacity-50 disabled:cursor-not-allowed">
                           <div className="absolute inset-0 bg-gradient-to-r from-[#003B30] to-[#001829] transition-opacity duration-300 group-hover:opacity-0" />
                           <div className="absolute inset-0 bg-gradient-to-r from-[#00FF87] via-[#00F2FE] to-[#0072FF] opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
-                          <span className="relative z-10 text-white font-medium group-hover:font-semibold text-base transition-all">{isLoading ? 'Loading...' : 'Sign up'}</span>
+                          <span className="relative z-10 text-white font-medium group-hover:font-semibold text-base transition-all">
+                            {!backendReady ? 'Connecting...' : isLoading ? 'Loading...' : 'Sign up'}
+                          </span>
                         </button>
                         </form>
 
                         {/* Google Sign Up */}
                         <div className="mt-5 flex justify-center">
-                          <button onClick={() => handleGoogleLogin()} type="button" className="flex items-center gap-3 text-[#00F2FE] hover:text-[#00FF87] text-sm font-medium transition-colors">
+                          <button
+                            onClick={() => backendReady && handleGoogleLogin()}
+                            disabled={isLoading || !backendReady}
+                            type="button"
+                            className="flex items-center gap-3 text-[#00F2FE] hover:text-[#00FF87] text-sm font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                          >
                             <img src="https://www.svgrepo.com/show/475656/google-color.svg" alt="Google" className="w-5 h-5" />
                             Sign Up with Google
                           </button>

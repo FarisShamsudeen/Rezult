@@ -4,6 +4,7 @@ export interface ChatContact {
   id: string;
   name: string;
   email: string;
+  profileImage?: string;
   role: 'candidate' | 'rezulter';
 }
 

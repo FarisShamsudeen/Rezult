@@ -4,18 +4,29 @@ import { Assessment } from '../models/Assessment';
 import { AssessmentResult } from '../models/AssessmentResult';
 import { Question } from '../models/Question';
 import { UserResponse } from '../models/UserResponse';
+import { UserRole } from '../enums';
 
 export class SuperAdminService {
   async getDashboardStats() {
+    const startOfMonth = new Date();
+    startOfMonth.setDate(1);
+    startOfMonth.setHours(0, 0, 0, 0);
+
     const [
       totalRezulters,
+      activeRezulters,
       totalCandidates,
+      activeCandidates,
       totalAssessments,
+      assessmentsThisMonth,
       liveAssessmentsList
     ] = await Promise.all([
-      Rezulter.countDocuments(),
+      Rezulter.countDocuments({ role: UserRole.REZULTER }),
+      Rezulter.countDocuments({ role: UserRole.REZULTER, isActive: true }),
       Candidate.countDocuments(),
+      Candidate.countDocuments({ isActive: true }),
       Assessment.countDocuments(),
+      Assessment.countDocuments({ createdAt: { $gte: startOfMonth } }),
       Assessment.find({ status: 'active' })
         .populate('rezulterId', 'name')
         .sort({ createdAt: -1 })
@@ -39,8 +50,11 @@ export class SuperAdminService {
 
     return {
       totalRezulters,
+      activeRezulters,
       totalCandidates,
+      activeCandidates,
       totalAssessments,
+      assessmentsThisMonth,
       liveAssessments
     };
   }

@@ -2,8 +2,11 @@ import { api } from './api';
 
 export interface DashboardStats {
   totalRezulters: number;
+  activeRezulters?: number;
   totalCandidates: number;
+  activeCandidates?: number;
   totalAssessments: number;
+  assessmentsThisMonth?: number;
   liveAssessments: Array<{
     id: string;
     name: string;

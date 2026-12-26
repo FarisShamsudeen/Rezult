@@ -44,8 +44,20 @@ export class CandidateController {
       const page = parseInt(req.query.page as string, 10) || 1;
       const limit = parseInt(req.query.limit as string, 10) || 10;
       const search = (req.query.search as string) || '';
+      let isActive: boolean | undefined = undefined;
+      if (req.query.isActive === 'true') isActive = true;
+      else if (req.query.isActive === 'false') isActive = false;
+      const sortField = (req.query.sortField as string) || undefined;
+      const sortOrder = (req.query.sortOrder as 'asc' | 'desc') || undefined;
 
-      const result = await (this.#candidateService as any).getAllCandidatesByRezulter(user.id, { page, limit, search });
+      const result = await (this.#candidateService as any).getAllCandidatesByRezulter(user.id, {
+        page,
+        limit,
+        search,
+        isActive,
+        sortField,
+        sortOrder,
+      });
       sendResponse(res, StatusCode.OK, true, result);
     } catch (error: unknown) {
       next(error);

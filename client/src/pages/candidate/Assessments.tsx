@@ -1,13 +1,15 @@
 import { useState, useMemo, useCallback } from 'react';
 import type { FormEvent } from 'react';
 import { Search, Calendar, Clock, RefreshCw, CheckCircle, Play, AlertCircle } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { assessmentService, type CandidateAssessmentItem } from '../../services/assessment.service';
 import { useCachedQuery } from '../../utils/queryCache';
 
 export function Assessments() {
   const navigate = useNavigate();
-  const [searchTerm, setSearchTerm] = useState('');
+  const [searchParams] = useSearchParams();
+  const [searchTerm, setSearchTerm] = useState(() => searchParams.get('rezulter') || '');
+  const [filterTab, setFilterTab] = useState<'ALL' | 'AVAILABLE' | 'COMPLETED'>('ALL');
   const [joinCode, setJoinCode] = useState('');
   const [joining, setJoining] = useState(false);
   const [joinError, setJoinError] = useState<string | null>(null);
@@ -42,33 +44,39 @@ export function Assessments() {
 
   const filteredAssessments = useMemo(
     () =>
-      assessments.filter(a =>
-        a.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (a.rezulter && a.rezulter.toLowerCase().includes(searchTerm.toLowerCase()))
-      ),
-    [assessments, searchTerm]
+      assessments.filter((a) => {
+        const matchesSearch =
+          a.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
+          (a.rezulter && a.rezulter.toLowerCase().includes(searchTerm.toLowerCase()));
+        const matchesTab =
+          filterTab === 'ALL' ||
+          (filterTab === 'AVAILABLE' && !a.hasAttempted) ||
+          (filterTab === 'COMPLETED' && a.hasAttempted);
+        return matchesSearch && matchesTab;
+      }),
+    [assessments, searchTerm, filterTab]
   );
 
   return (
-    <div className="flex flex-col w-full max-w-6xl mx-auto h-full overflow-y-auto pr-8 custom-scrollbar pb-8">
+    <div className="flex flex-col w-full max-w-6xl mx-auto h-full overflow-y-auto pr-1 sm:pr-4 lg:pr-8 custom-scrollbar pb-8">
       {/* Header */}
-      <header className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 pt-4 mb-8">
+      <header className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 lg:gap-6 pt-2 lg:pt-4 mb-6 lg:mb-8">
         <div>
-          <h1 className="text-3xl font-bold text-white mb-1 tracking-wide">
+          <h1 className="text-2xl sm:text-3xl font-bold text-white mb-1 tracking-wide">
             My Exams
           </h1>
-          <p className="text-white/50 text-sm font-medium">Manage your schedule and access your assessments</p>
+          <p className="text-white/50 text-xs sm:text-sm font-medium">Manage your schedule and access your assessments</p>
         </div>
 
         {/* Join by Code Form */}
-        <form onSubmit={handleJoinByCode} className="flex flex-col sm:flex-row items-center gap-2">
-          <div className="flex items-center gap-2 bg-[#0A0D14] border border-white/5 rounded-[40px] pl-6 pr-2 py-1.5 focus-within:border-[#00EBD5]/50 transition-all">
+        <form onSubmit={handleJoinByCode} className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full lg:w-auto">
+          <div className="flex items-center gap-2 bg-[#0A0D14] border border-white/5 rounded-[40px] pl-5 pr-2 py-1.5 focus-within:border-[#00EBD5]/50 transition-all w-full lg:w-auto">
             <input
               type="text"
               value={joinCode}
               onChange={(e) => setJoinCode(e.target.value)}
               placeholder="Enter exam code (e.g. A3F8B2)"
-              className="bg-transparent text-sm text-white outline-none w-56 placeholder:text-white/30 font-medium uppercase"
+              className="bg-transparent text-sm text-white outline-none flex-1 min-w-0 sm:w-56 placeholder:text-white/30 font-medium uppercase"
             />
             <button
               type="submit"
@@ -84,7 +92,7 @@ export function Assessments() {
         </form>
       </header>
 
-      {/* Search Bar */}
+      {/* Search Bar & Filter Tabs */}
       <div className="bg-[#0A0D14] border border-white/5 rounded-[32px] p-4 flex flex-col md:flex-row items-center gap-4 mb-8">
         <div className="flex-1 w-full relative">
           <Search className="absolute left-5 top-1/2 -translate-y-1/2 w-5 h-5 text-white/40" />
@@ -97,8 +105,24 @@ export function Assessments() {
           />
         </div>
 
+        <div className="flex flex-wrap items-center justify-between sm:justify-start gap-2 w-full md:w-auto shrink-0">
+          {(['ALL', 'AVAILABLE', 'COMPLETED'] as const).map((tab) => (
+            <button
+              key={tab}
+              onClick={() => setFilterTab(tab)}
+              className={`px-4 py-2.5 rounded-full text-xs font-bold transition-colors ${
+                filterTab === tab
+                  ? 'bg-[#00EBD5] text-black'
+                  : 'bg-[#13111C] text-white/60 hover:text-white border border-white/5'
+              }`}
+            >
+              {tab === 'ALL' ? 'All' : tab === 'AVAILABLE' ? 'Available' : 'Completed'}
+            </button>
+          ))}
+        </div>
+
         <button
-          onClick={loadAssessments}
+          onClick={() => loadAssessments()}
           className="bg-[#13111C] border border-white/5 hover:bg-white/5 transition-colors text-white rounded-full p-4 flex items-center justify-center shrink-0"
           title="Refresh exams list"
         >
@@ -130,26 +154,30 @@ export function Assessments() {
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-8">
           {filteredAssessments.map((exam) => {
             const hasAttempted = exam.hasAttempted;
+            const nowMs = Date.now();
+            const startsInFuture = Boolean(!hasAttempted && exam.scheduledStartTime && new Date(exam.scheduledStartTime).getTime() > nowMs);
+            const windowClosed = Boolean(!hasAttempted && exam.scheduledEndTime && new Date(exam.scheduledEndTime).getTime() < nowMs);
+            const isPendingResult = exam.resultStatus === 'PENDING' || exam.score === null;
 
             return (
               <div
                 key={exam._id}
-                className={`rounded-[28px] p-8 flex flex-col justify-between relative overflow-hidden transition-all border ${
-                  hasAttempted
+                className={`rounded-[24px] sm:rounded-[28px] p-5 sm:p-8 flex flex-col justify-between relative overflow-hidden transition-all border ${
+                  hasAttempted || windowClosed
                     ? 'bg-[#0A0D14] border-white/10 hover:border-white/20'
                     : 'bg-gradient-to-r from-[#00EBD5] to-[#0072FF] border-transparent shadow-[0_0_30px_rgba(0,242,254,0.25)]'
                 }`}
               >
                 {/* Highlight banner for active exam */}
-                {!hasAttempted && (
+                {!hasAttempted && !windowClosed && (
                   <div className="absolute top-0 inset-x-0 h-3 bg-white/20" />
                 )}
 
                 <div className="flex justify-between items-start z-10 mb-6">
                   <div className="flex flex-col gap-1.5">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className={`text-xs uppercase font-extrabold tracking-wider px-3 py-1 rounded-full ${
-                        hasAttempted 
+                        hasAttempted || windowClosed
                           ? 'bg-white/10 text-white/60' 
                           : 'bg-black/20 text-white'
                       }`}>
@@ -157,22 +185,32 @@ export function Assessments() {
                       </span>
                       {hasAttempted && (
                         <span className={`text-xs uppercase font-extrabold tracking-wider px-3 py-1 rounded-full ${
-                          exam.resultStatus === 'PASSED'
-                            ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
-                            : 'bg-red-500/20 text-red-400 border border-red-500/30'
+                          isPendingResult
+                            ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
+                            : exam.resultStatus === 'PASSED'
+                              ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
+                              : 'bg-red-500/20 text-red-400 border border-red-500/30'
                         }`}>
-                          {exam.resultStatus}: {exam.score} Marks
+                          {isPendingResult ? 'PENDING REVIEW' : `${exam.resultStatus}: ${exam.score} Marks`}
+                        </span>
+                      )}
+                      {startsInFuture && (
+                        <span className="text-xs uppercase font-extrabold tracking-wider px-3 py-1 rounded-full bg-black/25 text-white">
+                          Scheduled
+                        </span>
+                      )}
+                      {windowClosed && (
+                        <span className="text-xs uppercase font-extrabold tracking-wider px-3 py-1 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                          Window Closed
                         </span>
                       )}
                     </div>
 
-                    <h2 className={`text-2xl font-bold tracking-wide leading-tight mt-2 ${
-                      hasAttempted ? 'text-white' : 'text-white'
-                    }`}>
+                    <h2 className="text-2xl font-bold tracking-wide leading-tight mt-2 text-white">
                       {exam.title}
                     </h2>
                     <p className={`text-sm font-medium line-clamp-2 ${
-                      hasAttempted ? 'text-white/50' : 'text-white/80'
+                      hasAttempted || windowClosed ? 'text-white/50' : 'text-white/80'
                     }`}>
                       {exam.description || `Created by ${exam.rezulter}`}
                     </p>
@@ -181,7 +219,7 @@ export function Assessments() {
 
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6 pt-6 border-t border-white/10 z-10">
                   <div className={`flex items-center gap-6 text-xs font-bold ${
-                    hasAttempted ? 'text-white/60' : 'text-white'
+                    hasAttempted || windowClosed ? 'text-white/60' : 'text-white'
                   }`}>
                     <span className="flex items-center gap-1.5">
                       <Clock className="w-4 h-4" />
@@ -189,7 +227,7 @@ export function Assessments() {
                     </span>
                     <span className="flex items-center gap-1.5">
                       <Calendar className="w-4 h-4" />
-                      {new Date(exam.createdAt).toLocaleDateString()}
+                      {new Date(exam.scheduledStartTime || exam.createdAt).toLocaleDateString()}
                     </span>
                   </div>
 
@@ -200,6 +238,14 @@ export function Assessments() {
                     >
                       <CheckCircle className="w-4 h-4 text-emerald-400" /> View Result
                     </button>
+                  ) : windowClosed ? (
+                    <span className="px-6 py-2.5 rounded-full bg-white/5 text-white/40 font-bold text-xs shrink-0">
+                      Window Closed
+                    </span>
+                  ) : startsInFuture ? (
+                    <span className="px-5 py-2.5 rounded-full bg-black/25 text-white font-bold text-xs shrink-0">
+                      Opens {new Date(exam.scheduledStartTime!).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                    </span>
                   ) : (
                     <button
                       onClick={() => navigate(`/assessments/${exam._id}/take`)}

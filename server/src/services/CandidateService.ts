@@ -26,19 +26,45 @@ export class CandidateService implements ICandidateService {
     };
   }
 
-  async getAllCandidatesByRezulter(rezulterId: string, options: { page: number; limit: number; search: string }) {
+  async getAllCandidatesByRezulter(
+    rezulterId: string,
+    options: { page: number; limit: number; search: string; isActive?: boolean; sortField?: string; sortOrder?: 'asc' | 'desc' }
+  ) {
     const rezulter = await Rezulter.findById(rezulterId);
     if (!rezulter) throw new Error('Rezulter not found');
 
     const candidateIds = rezulter.candidateIds || [];
-    
-    // We can use the BaseRepository findAll by passing a baseQuery with _id $in
     const baseQuery = { _id: { $in: candidateIds } };
     const result = await this.#candidateRepository.findAll(options, baseQuery);
-    
+
+    // Count completed assessments per candidate specifically for this Rezulter's assessments
+    const pageCandidateIds = result.data.map((c) => c._id);
+    const rezulterAssessments = await Assessment.find({ rezulterId: new Types.ObjectId(rezulterId) }).select('_id');
+    const assessmentIds = rezulterAssessments.map((a) => a._id);
+
+    const completedMap = new Map<string, number>();
+    if (pageCandidateIds.length > 0 && assessmentIds.length > 0) {
+      const counts = await AssessmentResult.aggregate([
+        {
+          $match: {
+            assessmentId: { $in: assessmentIds },
+            userId: { $in: pageCandidateIds },
+            status: { $ne: 'IN_PROGRESS' },
+          },
+        },
+        { $group: { _id: '$userId', count: { $sum: 1 } } },
+      ]);
+      for (const c of counts) {
+        completedMap.set(c._id.toString(), c.count);
+      }
+    }
+
     return {
-      data: result.data.map((candidate) => mapToCandidateDTO(candidate)),
-      pagination: result.pagination
+      data: result.data.map((candidate) => ({
+        ...mapToCandidateDTO(candidate),
+        completedAssessments: completedMap.get(candidate._id.toString()) || 0,
+      })),
+      pagination: result.pagination,
     };
   }
 
@@ -78,7 +104,7 @@ export class CandidateService implements ICandidateService {
     const candidateObjectId = new Types.ObjectId(candidateId);
     const rezulters = await Rezulter.find({
       candidateIds: candidateObjectId
-    }).select('name email isActive createdAt');
+    }).select('name email isActive profileImage createdAt');
 
     const rezulterIds = rezulters.map(r => r._id);
     const [assessments, results] = await Promise.all([
@@ -111,6 +137,7 @@ export class CandidateService implements ICandidateService {
         id,
         name: r.name,
         email: r.email,
+        profileImage: r.profileImage,
         status: r.isActive ? 'ACTIVE' : 'SUSPENDED',
         upcomingExams: upcomingMap.get(id) || 0,
         lastResult: last ? `${last.score} pts (${last.status})` : 'No attempts',
